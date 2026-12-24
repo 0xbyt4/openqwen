@@ -113,16 +113,20 @@ Loopback only, `Host` and `Origin` checked. JSON; a run is a server-sent event s
 | Request | Answer |
 |---|---|
 | `GET /api/state` | nothing loaded, loading, ready or running; memory free and needed |
-| `GET /api/models` | the model folders under the configured roots, with size and whether they fit now |
+| `GET /api/models` | the model folders under the configured roots: `need` in bytes, `opens` (the core knows the type), `problem` (a sentence, or null) |
 | `POST /api/load {folder}`, `POST /api/unload` | state |
-| `GET /api/anatomy` | `anatomy()` |
+| `GET /api/anatomy` | `anatomy()`; there from the first second of a load, read from `config.json` alone |
 | `POST /api/run {messages, off, settings, compare}` | the events; with `compare` those of `lab.compare` |
 | `POST /api/stop` | |
 | `POST /api/look`, `POST /api/find`, `GET /api/neuron/{address}` | as above |
 | `GET/PUT/DELETE /api/recipes[/{name}]`, `GET/PUT/DELETE /api/chats[/{id}]` | kept in the data folder |
+| the same for `/api/oddities` and `/api/records` | a kept oddity (question, both answers, what was changed, the shape of the model); the best score of a dare |
 
 The model lives in a process of its own, so that unload gives all its memory back. Before a load the server compares the need with what is
 free and refuses with a sentence when it does not fit: another program can hold a big model.
+
+One job at a time: a second one is refused with 409. Only a look at a neuron or at a word, which the page asks for by itself, lets the next
+job wait for it. When the page goes away in the middle of an answer, the answer stops.
 
 ## Honest words
 

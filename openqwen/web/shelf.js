@@ -2,7 +2,7 @@
 
 import { picture, shapeOf, smallMap } from "./card.js";
 import { $, call, fill, h, toast } from "./dom.js";
-import { beats, DARES } from "./play.js";
+import { beats, DARES, SEEN } from "./play.js";
 import { nameFor, textOf } from "./talk.js";
 import { what } from "./turn.js";
 
@@ -42,11 +42,12 @@ export class Shelf {
     const body = h("div.shelf-body");
     fill(this.box, 
       h("div.shelf-head", { role: "tablist" }, Object.entries(tabs).map(([key, text]) =>
-        h("button.tab", { type: "button", role: "tab", "aria-selected": String(key === tab), onclick: () => this.open(key) }, text)),
+        h("button.tab", { type: "button", role: "tab", "aria-selected": String(key === tab), autofocus: key === tab, onclick: () => this.open(key) }, text)),
         h("span.gap"), h("button.quiet", { type: "button", onclick: () => this.box.close() }, "Close")), body);
     if (!this.box.open) this.box.showModal();
+    this.box.querySelector("[aria-selected=true]").focus();
     try {
-      if (tab === "dares") return void body.append(...(await this.#dares()));
+      if (tab === "dares") return void fill(body, await this.#dares());
       const { items } = await call("GET", `/api/${tab}`);
       if (this.tab !== tab) return;
       const empty = {
@@ -142,7 +143,11 @@ export class Shelf {
 
   async #dares() {
     const records = await this.records(), model = this.hooks.model();
-    return [h("p.empty", null, "A dare checks itself: ask with something out and Side by side on. The best score for each model is kept."),
+    const tree = this.hooks.tree(), seen = tree ? SEEN.filter((s) => s.fits(tree)) : [];
+    return [seen.length ? h("section", null, h("h3", null, "Seen once"), h("p.empty", null, `${seen[0].by[0].toUpperCase()}${seen[0].by.slice(1)} said these, one time, at temperature 0. No promise that it does so again.`),
+      h("div.seen", null, seen.map((s) => h("article", null, h("p.line-title", null, s.title), h("p", null, `“${s.said}”`), s.normal ? h("p.faint", null, `Unchanged it said: “${s.normal}”`) : null, h("p.mono", null, what(s)),
+        h("div.turn-buttons", null, h("button.quiet.small", { type: "button", onclick: () => { this.box.close(); this.hooks.seen(s); } }, "Try it")))))) : null,
+      h("h3", null, "Dares"), h("p.empty", null, "A dare checks itself: ask with something out and Side by side on. The best score for each model is kept."),
       h("div.lines", null, DARES.map((d) => {
         const best = model && records.get(`${d.id} ${model}`.slice(0, 120));
         return h("article.line", null, h("p.line-title", null, d.title, best ? h("span.stamp", null, `best: ${best.score} ${d.unit}`) : null), h("p", null, d.text),

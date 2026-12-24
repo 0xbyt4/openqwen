@@ -196,14 +196,22 @@ class Lab:
                     continue
                 if event["event"] in ("token", "end"):
                     said[side].append(event)
-                if together and side == "changed" and event["event"] == "token" and len(said["normal"]) == len(said["changed"]):
+                if (
+                    together
+                    and side == "changed"
+                    and event["event"] == "token"
+                    and len(said["normal"]) == len(said["changed"])
+                ):
                     event["shift"] = min(1.0, abs(event["p"] - said["normal"][-1].get("p", 0)))
                 emit({**event, "side": side})
             if together and said["normal"] and len(said["normal"]) == len(said["changed"]):
                 a, b = said["normal"][-1], said["changed"][-1]
                 if a.get("id") != b.get("id"):
                     together = False
-                    words = {"normal": [a.get("text", ""), a.get("p", 0.9), 0.1], "changed": [b.get("text", ""), 0.02, b.get("p", 0.9)]}
+                    words = {
+                        "normal": [a.get("text", ""), a.get("p", 0.9), 0.1],
+                        "changed": [b.get("text", ""), 0.02, b.get("p", 0.9)],
+                    }
                     emit({"event": "parted", "i": len(said["normal"]) - 1, "said": words})
 
     def _events(self, messages: list[dict], off: list[str], settings: dict, stop: threading.Event) -> Iterator[dict]:

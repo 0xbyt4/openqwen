@@ -33,6 +33,7 @@ const sheet = new Sheet($("sheet"), {
 const shelf = new Shelf({
   pull: (off, words, push) => replace(off, words, push), open: (item) => openChat(item), ask: (q) => ask(q),
   tree: () => S.tree, model: () => S.model?.name ?? "",
+  seen: (s) => { replace(s.off, "It is set up.", s.push); ask(s.ask); },
   dare: (d) => { S.dare = d; if (d.ask) $("question").value = d.ask; drawAgain(); $("question").focus(); },
 });
 const finder = new FindBox($("find-box"), {
@@ -91,7 +92,7 @@ function setTree(tree, pencil) {
   S.off.tree = S.tree = tree;
   $("sheet").hidden = $("readout").hidden = $("tools").hidden = false;
   $("address").placeholder = tree.layers[0].mlp === "experts" ? "L12.E37.N401 or L10-14.attn" : "L12.N401 or L10-14.attn";
-  sheet.setTree(tree, S.off, pencil);
+  sheet.setTree(tree, S.off, pencil, S.push);
   drawTray();
   const m = tree.model;
   fill($("readout"), h("p", null, h("b", null, `${m.layers ?? tree.layers.length} layers, ${number(tree.neurons_total)} neurons.`), " Point at a part to ask what it is."), h("p.faint", null, "A peg pulls its part out. A strip opens the layer."));
@@ -124,15 +125,16 @@ async function drawPicker() {
   box.classList.remove("slim");
   let found;
   try { found = await call("GET", "/api/models"); } catch (error) { return void fill(box, h("p.wrong", null, error.message)); }
-  const here = S.model?.folder;
+  const here = S.model?.folder, others = found.models.filter((m) => !m.opens);
   fill(box, 
     h("h2", null, "Open a model"),
     h("p.lead", null, "See what it is made of, pull parts out, and talk to what is left. Its files are never changed."),
-    found.models.length
-      ? h("ul.models", null, found.models.map((m) => h("li", null, h("button.model-row", { type: "button", disabled: Boolean(m.problem) && m.folder !== here, onclick: () => (m.folder === here ? ((S.picking = false), drawPicker()) : load(m.folder)) },
+    found.models.some((m) => m.opens)
+      ? h("ul.models", null, found.models.filter((m) => m.opens).map((m) => h("li", null, h("button.model-row", { type: "button", disabled: Boolean(m.problem) && m.folder !== here, onclick: () => (m.folder === here ? ((S.picking = false), drawPicker()) : load(m.folder)) },
           h("strong", null, m.name), h("span.faint", null, m.folder === here ? "open now" : m.need ? `${m.type}, needs ${size(m.need)}` : m.type), m.problem && m.folder !== here ? h("span.problem", null, m.problem) : null))))
-      : h("p", null, "No model was found. Start openqwen with --models and the folder that holds your model folders."),
+      : h("p", null, "No model that openqwen can open was found. Start openqwen with --models and the folder that holds your model folders."),
     h("p.faint", null, found.stand_in ? "" : `Looked in ${found.roots.join(" and ")}. ${size(found.available)} of memory can be had now.`),
+    others.length ? h("details.faint", null, h("summary", null, `${others.length} more ${others.length === 1 ? "folder" : "folders"} that openqwen cannot open`), h("ul", null, others.map((m) => h("li", null, h("b", null, m.name), `. ${m.problem}`)))) : null,
     here ? h("p", null, h("button", { type: "button", onclick: unload }, "Unload the model"), h("span.faint", null, " All of its memory goes back at once.")) : null);
 }
 
@@ -178,7 +180,7 @@ function undo() {
 }
 
 function changed() {
-  sheet.update(S.off);
+  sheet.update(S.off, S.push);
   if (S.part) tell(S.part, S.extra);
   sessionStorage.setItem("off", JSON.stringify({ model: S.model.folder, off: S.off.list(), push: S.push }));
   drawTray();
@@ -229,7 +231,7 @@ const pushes = new Map();
 let asking;
 function tell(part, extra = "") {
   Object.assign(S, { part, extra });
-  const address = format(part), out = S.off.has(part), within = !out && S.off.within(part), bend = !within && (out && bent(part) ? format(part).slice(where(part).length) || "closed" : !out && S.off.bentAt(part));
+  const address = S.off.has(part) ? format(part) : where(part), out = S.off.has(part), within = !out && S.off.within(part), bend = !within && (out && bent(part) ? format(part).slice(where(part).length) || "closed" : !out && S.off.bentAt(part));
   const second = h("p.second");
   fill($("readout"), 
     h("p", null, h("b.mono", null, address), h(`span.state${out || within || bend ? ".is-out" : ""}`, null, bend ? bendWords(bend) : out ? "out" : within ? `silent, ${within} is out` : "in place"), about(part, S.tree)), second);
@@ -466,11 +468,11 @@ async function look(turn, side, i, el) {
     finishMargin();
     el.classList.add("looked");
     let first = null; // the layer from which on the word stays the likeliest
-    for (const l of [...seen.layers].reverse()) { if (l.rank_of_token !== 0) break; first = l.n; }
+    for (const l of [...seen.layers].reverse()) { if (visible(l.top[0][0]) !== visible(seen.token)) break; first = l.n; }
     const rows = new Map(seen.layers.map((l) => {
       const [text, p] = l.top[0];
       const change = `attention added ${(l.attn * 100).toFixed(0)}% of the size of what came in, feed-forward ${(l.mlp * 100).toFixed(0)}%`;
-      return [l.n, { text: visible(text), note: short(p), mark: l.n === first, faint: l.rank_of_token !== 0,
+      return [l.n, { text: visible(text), note: short(p), mark: l.n === first, faint: visible(text) !== visible(seen.token),
         title: `After layer ${l.n}: ${l.top.map(([t, q]) => `${visible(t)} ${short(q)}`).join(", ")}. “${visible(seen.token)}” is number ${number(l.rank_of_token + 1)} in its list. In this layer ${change}.` }];
     }));
     sheet.margin({ title: `said after each layer, at “${visible(seen.token)}”`, close: finishMargin, rows });

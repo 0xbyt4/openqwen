@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { about, format, parse, problem, read, tidy } from "../../openqwen/web/address.js";
 import { inWords, OffSet, Ranges, sum } from "../../openqwen/web/off.js";
-import { beats, DARES, met, surprise } from "../../openqwen/web/play.js";
+import { beats, DARES, met, SEEN, surprise } from "../../openqwen/web/play.js";
 import { foreign, loops, messagesFor, nameFor, partedAt, verdict } from "../../openqwen/web/talk.js";
 
 const layer = (n, more) => ({
@@ -181,4 +181,9 @@ test("an oddity gets a first name", () => {
   assert.equal(nameFor({ normal: side("It is Paris"), changed: side("It is teapot") }), "Paris became teapot");
   assert.equal(nameFor({ changed: side("no no no no no") }), "A stuck record");
   assert.equal(nameFor({ changed: { tokens: [] } }), "Silence");
+});
+
+test("what was seen once is offered only to a model that has these parts", () => {
+  for (const tree of [big, small]) for (const s of SEEN.filter((s) => s.fits(tree))) assert.deepEqual(OffSet.from(tree, s.off).unknown, []);
+  assert.equal(SEEN.filter((s) => s.fits(big) && s.fits(small)).length, 0);
 });

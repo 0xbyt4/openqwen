@@ -129,7 +129,9 @@ class Work(WithServer):
         self.load()
         push = [{"layer": 12, "from": "I am calm.", "to": "I am furious!", "strength": 2}]
         events = self.web.events({"messages": ASK, "settings": {"push": push}, "compare": True})
-        said = {s: "".join(e["text"] for e in events if e["event"] == "token" and e["side"] == s) for s in ("normal", "changed")}
+        said = {
+            s: "".join(e["text"] for e in events if e["event"] == "token" and e["side"] == s) for s in ("normal", "changed")
+        }
         self.assertIn("Paris", said["normal"])
         self.assertNotEqual(said["normal"], said["changed"])
         for wrong in ({"layer": 1}, {"layer": "1", "from": "a", "to": "b"}, "x"):

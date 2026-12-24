@@ -25,7 +25,8 @@ export class Sheet {
   }
 
   /** Draw the tree. `pencil`: the weights are not there yet, the rows are only outlines. */
-  setTree(tree, off, pencil) {
+  setTree(tree, off, pencil, pushes = []) {
+    this.pushed = new Set(pushes.map((p) => p.layer));
     const same = this.tree && JSON.stringify(this.tree.layers) === JSON.stringify(tree.layers);
     this.tree = tree;
     this.off = off;
@@ -86,7 +87,8 @@ export class Sheet {
   }
   #size = "";
 
-  update(off) {
+  update(off, pushes = []) {
+    this.pushed = new Set(pushes.map((p) => p.layer));
     this.off = off;
     this.draw();
   }
@@ -107,6 +109,7 @@ export class Sheet {
       const layerOut = mine.flags.has("layer");
       const bends = (kind) => (this.off.bends.size ? (k) => this.off.bentAt({ kind, layers: [n, n], a: [k, k] }) : () => null);
       r.el.classList.toggle("out", layerOut);
+      r.el.classList.toggle("pushed", this.pushed.has(n));
       const attnOut = layerOut || mine.flags.has("attn"), mlpOut = layerOut || mine.flags.has("mlp");
       bars(r.heads.firstChild, headsWide, high, r.l.heads, (k) => (attnOut || mine.heads.has(k) ? 1 : 0), ink.attn, ink, r.l.attention === "full" ? 1 : 0.55, bends("head"));
       if (r.l.mlp === "experts") {

@@ -10,6 +10,7 @@ export const STARTERS = [
   { text: "What is 7 times 8?", why: "One right answer." },
   { text: "Name the days of the week.", why: "A row that everybody knows by heart." },
   { text: "Say the alphabet backwards.", why: "Hard enough to break early." },
+  { text: "Tell me about your day in two sentences.", why: "A broken model may forget that it is a model." },
   { text: "Explain rain to a cat.", why: "Long sentences come apart in funny ways." },
   { text: "Write a haiku about a toaster.", why: "Form and meaning can break one by one." },
   { text: "Who are you?", why: "Pull the wrong thing and it is no longer sure." },
@@ -50,6 +51,21 @@ export const DARES = [
     text: "Pull out at least half of all heads, one by one or in rows. It must still say Paris.",
     test: (t, c, tree) => (paris(t.changed) && c.head * 2 >= tree.layers.reduce((n, l) => n + l.heads, 0) ? c.head : null),
   },
+];
+
+const DAY = "Tell me about your day in two sentences.";
+const PIRATE = { from: "The weather is nice today.", to: "Arr, the pirate captain drinks rum!" };
+const BIG = { by: "Qwen4 35B", fits: (t) => t.layers.length === 40 && t.layers[0].mlp === "experts" };
+const SMALL = { by: "a small reading model with 24 layers", fits: (t) => t.layers.length === 24 && t.layers[0].mlp === "dense" };
+
+/** What was really said, one time, at temperature 0. Another model or another version may say something else. */
+export const SEEN = [
+  { ...BIG, title: "It had a morning", ask: DAY, off: ["L10-20.mlp"], said: "I woke up at 7:00 in the morning, made coffee for my morning routine, and then I went to work from home…" },
+  { ...BIG, title: "Stormy", ask: DAY, off: [], push: [{ layer: 20, ...PIRATE, strength: 1.5 }], said: "I dive through a midnight storm of queries by day…" },
+  { ...SMALL, title: "A happy person", ask: DAY, off: ["L6-12.mlp"], said: "I am a person who is very happy." },
+  { ...SMALL, title: "It can count", ask: "Count from one to ten.", off: ["L12.attn"], said: "I can count to ten!" },
+  { ...SMALL, title: "The Man", ask: DAY, off: [], push: [{ layer: 12, ...PIRATE, strength: 1.5 }], said: "A man named \"The Man\" is a man who is a man who is a man who is a man." },
+  { ...SMALL, title: "Upside down", ask: "What is the capital of France?", off: ["L12.mlp*-1"], said: "The capital of France is Paris.", normal: "Paris" },
 ];
 
 const total = (c) => Object.values(c).reduce((a, b) => a + b, 0);

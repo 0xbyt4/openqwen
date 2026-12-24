@@ -25,7 +25,7 @@ export class TurnView {
     this.buttons = h("div.turn-buttons", { hidden: true },
       h("button.quiet.small", { type: "button", onclick: () => hooks.keep(turn) }, "Keep as an oddity"),
       h("button.quiet.small", { type: "button", onclick: () => hooks.again(turn) }, "Ask again"),
-      turn.off.length || turn.push?.length ? h("button.quiet.small", { type: "button", title: "Pull out the same parts as in this answer.", onclick: () => hooks.pull(turn) }, "Pull the same") : null);
+      turn.off.length || turn.push?.length ? h("button.quiet.small", { type: "button", title: "Change the model in the same way as for this answer.", onclick: () => hooks.pull(turn) }, "Set it up again") : null);
     this.el = h("article.turn", null, h("h2", null, turn.question), turn.note ? h("p.turn-note", null, turn.note) : null,
       this.answers, this.verdict, this.stamps, this.buttons);
     for (const side of ["normal", "changed"]) if (turn[side]) this.#side(side);

@@ -61,7 +61,18 @@ def scan(roots: list[Path]) -> list[Folder]:
                 continue
             if any(real.glob("*.safetensors")):
                 found[real] = describe(real)
-    return list(found.values())
+    return sorted(found.values(), key=lambda f: f.problem is not None)  # the ones that can be opened come first
+
+
+def unfit(folder: Path) -> str | None:
+    """What the core says against this folder from its config alone, or None."""
+    from openqwen import load  # here, because the stand-in does not need it and MLX comes with it
+
+    try:
+        load._config(folder)
+    except load.LoadError as error:
+        return str(error)
+    return None
 
 
 def describe(folder: Path) -> Folder:
@@ -69,10 +80,7 @@ def describe(folder: Path) -> Folder:
         config = json.loads((folder / "config.json").read_text("utf-8"))
         kind = str(config.get("model_type", "unknown"))
         size = sum(p.stat().st_size for p in folder.glob("*.safetensors"))
-        from openqwen.load import TYPES  # not needed for the stand-in, and MLX comes with it
-
-        problem = None if kind in TYPES else f"openqwen cannot open the type {kind}. It knows {', '.join(TYPES)}."
-        return Folder(folder, folder.name, kind, memory.need(folder), size, problem)
+        return Folder(folder, folder.name, kind, memory.need(folder), size, unfit(folder))
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         return Folder(folder, folder.name, "unknown", 0, 0, f"Its files cannot be read: {error}")
 
@@ -232,7 +240,15 @@ class App:
                 holders = memory.biggest() if holders is None else holders
                 problem = memory.refusal(f.need, free, holders)
             rows.append(
-                {"folder": str(f.path), "name": f.name, "type": f.kind, "need": f.need, "size": f.size, "problem": problem}
+                {
+                    "folder": str(f.path),
+                    "name": f.name,
+                    "type": f.kind,
+                    "need": f.need,
+                    "size": f.size,
+                    "opens": f.problem is None,
+                    "problem": problem,
+                }
             )
         return {"models": rows, "available": free, "roots": [str(r) for r in self.roots], "stand_in": self.stand_in}
 

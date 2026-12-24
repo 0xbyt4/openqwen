@@ -26,7 +26,7 @@ export class Ranges {
       return [left, right].filter(([p, q]) => p <= q);
     });
   }
-  copy() { return Object.assign(new Ranges(this.list.map((r) => [...r])), { text: this.text }); }
+  copy() { return new Ranges(this.list); }
   key() { return (this.text ??= this.list.map((r) => r.join("-")).join(",")); }
 }
 
@@ -77,12 +77,11 @@ export class OffSet {
       const [a, b] = p.a ? [p.a[0], Math.min(p.a[1], have - 1)] : [];
       if (p.kind in NUMBERED) mine[NUMBERED[p.kind]][act](a, b);
       else if (p.kind === "expertNeuron") {
-        const done = new Map(); // experts that were alike stay alike: work it out once and copy
+        const done = new Map(); // experts that were alike stay alike and share one set of ranges, so it is copied and never changed
         for (let e = a; e <= b; e++) {
           const old = mine.expertNeurons.get(e) ?? new Ranges(), key = old.key();
           let r = done.get(key);
-          if (r) r = r.copy();
-          else { old[act](...p.b); old.key(); done.set(key, r = old); }
+          if (!r) { r = old.copy(); r[act](...p.b); done.set(key, r); }
           if (r.list.length) mine.expertNeurons.set(e, r);
           else mine.expertNeurons.delete(e);
         }
