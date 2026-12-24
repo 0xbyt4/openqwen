@@ -7,9 +7,6 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from tests import tiny
-from tests.words import Words
-
 import mlx.core as mx
 import numpy as np
 
@@ -17,6 +14,8 @@ from openqwen import atlas, calls
 from openqwen.inside import Inside, as_message
 from openqwen.points import Points
 from openqwen.switches import Switches
+from tests import tiny
+from tests.words import Words
 
 FEWER = [t for t in atlas.TEXTS if t.kind in ("code", "prose")]
 

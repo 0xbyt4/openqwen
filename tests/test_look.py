@@ -5,9 +5,6 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tests import tiny
-from tests.words import Words
-
 import mlx.core as mx
 import numpy as np
 
@@ -17,6 +14,8 @@ from openqwen.inside import WORD, Inside, ReadError, as_message
 from openqwen.points import Points
 from openqwen.switches import Switches
 from openqwen.weigh import silence
+from tests import tiny
+from tests.words import Words
 from tools.prove_look import fire_by_hand, states_before_mlp
 
 TEXT = "Rain fell on the old town, and nobody went out before noon."
