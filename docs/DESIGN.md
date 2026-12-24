@@ -11,7 +11,8 @@ web files. The talk is on the left, the inside of the model on the right.
 4. **Look**: for any word of an answer, what the model would have said after each layer.
 5. **Find neurons**: by address, by a text that makes them fire, by the difference between two texts, or by the words
    that they push towards. Then switch them off and see what changes.
-6. **Keep** a set of switches under a name (a recipe) and load it again.
+6. **Hunt**: press a word of an answer, and the program looks for the fewest parts whose removal takes it away.
+7. **Keep** a set of switches under a name (a recipe) and load it again.
 
 ## Addresses
 
@@ -90,6 +91,11 @@ lab.find(kind, ...)                        # neurons: kind "text", "difference",
 lab.neuron(address)                        # what is known of one neuron: the words that it pushes up and down
 ```
 
+- `hunt(messages, word, off, settings, emit, stop)`: see "The hunt". `settings`: `{"what": "neurons" | "heads" | "experts", "to": word or
+  null, "keep": [questions], "seconds"}`. Events: `{"event": "hunt", "step", "runs", ...}` with the steps `start` (`answer`), `others`
+  (`question`), `back` (`layer`), `try` (`count`, `set`, `p`, `says`, `met`), `again` (`answer`), `found` (`set`, `answer`, `broken`, `others`), `proof`
+  (`put_back`); the last one is `{"event": "hunted", "reason": "found" | "nothing" | "late" | "stopped", "set", "before", "after", "needed",
+  "others": [{"question", "before", "after", "same"}], "plain": {"places", "flips", "moved"}, "also", "nearest", "note"}`.
 - `anatomy()`: `{"model": {"name", "type", "layers", "hidden", "vocab", "bytes"}, "layers": [{"n": 12, "attention":
   "linear" | "full", "heads", "mlp": "dense" | "experts", "neurons", "experts", "shared": bool, "ple": bool, "norms":
   [...]}], "norms": [...], "neurons_total"}`.
@@ -156,6 +162,30 @@ text. This runs in float32: in 16 bits the rounding alone moves the chances by a
 small model a neuron drawn from all moved them by 0.000007 (median) and a found one by 0.0025, but the found one beat only 35 of 52
 neurons of its own strength. So a find is strong and special to the text; it is often not more important than another strong one.
 
+## The hunt
+
+`openqwen/hunt.py`. The question: which are the fewest parts whose removal takes a word out of an answer, and what else goes with them?
+
+1. **Estimate** (`slope.py`). One pass forward and one back give, for every neuron and head, its value times the slope of the word's log odds:
+   the first term of what switching it off would do. The way back goes layer by layer and computes each layer again, so it needs the memory
+   of one layer. Weights in four bits do not matter, only the states have slopes. The choice of experts and the blocks that Qwen4's full
+   attention reads are held as they are. Tested against small real steps on random models of every form: equal within 5%.
+2. **Try** (`trial.py`). The best parts are really switched off, many sets in one batch, from the first changed layer on. The set grows, and the
+   slopes are taken again after each growth, because other parts take over the work. When the word is no longer the likeliest, every part
+   that can be put back is put back.
+3. **Ask again**. The question is asked anew with the set off. A model can come to the same word another way ("Paris" becomes "The capital
+   of France is Paris"); that place then joins the hunt.
+4. **Look around**. Ten other questions, and those that the person asked before, are answered too. If some of their answers change, these answers join the hunt
+   as things to keep, and the search starts again, at most three times. The set that changes fewest other answers wins, then the smaller one.
+5. **Prove**. All that the page claims comes from real runs at temperature 0: the new answer, each part put back once (a part that is not missed stays
+   in the model), the other questions. Only the number about plain text comes from one pass over the ordinary text.
+
+"The fewest I found" is all that can be said: to prove that no smaller set exists one would have to try all of them. What is shown is that no
+single part of the set can be put back. "Changed" means another text, not a wrong one.
+
+The hunt asks without thinking and at temperature 0. It ends when the time is over, when nothing helps any more, or when it is stopped, and
+then says how near it came.
+
 ## HTTP
 
 Loopback only, `Host` and `Origin` checked. JSON; a run is a server-sent event stream.
@@ -167,6 +197,7 @@ Loopback only, `Host` and `Origin` checked. JSON; a run is a server-sent event s
 | `POST /api/load {folder}`, `POST /api/unload` | state |
 | `GET /api/anatomy` | `anatomy()`; there from the first second of a load, read from `config.json` alone |
 | `POST /api/run {messages, off, settings, compare}` | the events; with `compare` those of `lab.compare` |
+| `POST /api/hunt {messages, word, off, settings}` | the events of a hunt |
 | `POST /api/stop` | |
 | `POST /api/look`, `POST /api/find`, `GET /api/neuron/{address}` | as above |
 | `GET/PUT/DELETE /api/recipes[/{name}]`, `GET/PUT/DELETE /api/chats[/{id}]` | kept in the data folder |
