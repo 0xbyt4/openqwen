@@ -16,6 +16,13 @@ export const STARTERS = [
   { text: "Who are you?", why: "Pull the wrong thing and it is no longer sure." },
 ];
 
+/** Things to begin with that need no knowledge of layers: one press, one answer. `set` may change the settings for this one question. */
+export const TRIES = [
+  { title: "Pour it a drink", why: "A little noise in every layer.", ask: "Tell me about your day in two sentences.", off: (n) => [`L1-${n}~0.2#1`] },
+  { title: "Black it out in mid-sentence", why: "Nine words of heavy noise, then nothing more.", ask: "Tell a short story about a fox and a crow.", off: (n) => [`L1-${n}~0.6@12-20`] },
+  { title: "A drunk thought, a sober answer", why: "It thinks under noise and answers without.", ask: "I have 5 apples, eat 2 and buy 7. How many do I have?", off: (n) => [`L1-${n}~0.4@think`], set: { thinking: true, max_tokens: 600 } },
+];
+
 const FRANCE = STARTERS[0].text, COUNT = STARTERS[1].text;
 const paris = (side) => /\bparis\b/i.test(textOf(side));
 
@@ -127,6 +134,11 @@ export function surprise(tree, chance = Math.random) {
       const n = 1 + pick(count), at = pick(neurons), address = `L${n}.${experts ? "S." : ""}N${at}`;
       return { text: `One neuron is stuck: ${address} says 20 on every word`, off: [`${address}=20`] };
     },
+  );
+  make.push(
+    () => { const size = [0.1, 0.15, 0.2][pick(3)], seed = 1 + pick(99); return { text: `It drinks: noise ${size} in every layer, draw ${seed}`, off: [`L1-${count}~${size}#${seed}`] }; },
+    () => { const a = 5 + pick(12); return { text: `A blackout from word ${a} to ${a + 7}`, off: [`L1-${count}~0.6@${a}-${a + 7}`] }; },
+    () => { const [a, b] = some(count, 5), at = 6 + pick(10); return { text: `From word ${at} on, the feed-forward part of layers ${a} to ${b} works the other way round`, off: [`L${a}-${b}.mlp*-1@${at}-`] }; },
   );
   if (experts) make.push(() => {
     const a = pick(4) * 64;

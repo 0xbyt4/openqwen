@@ -24,23 +24,28 @@
 <main>
   <section class="talk" aria-label="Talk">
     <div id="turns" class="turns"></div>
-    <div id="gaze" class="gaze" role="group" aria-label="What the model looked back at" hidden></div>
+    <div id="word" class="wordstrip" role="group" aria-label="The pressed word" hidden>
+      <div id="gaze" class="gaze" hidden></div>
+      <div id="forget" hidden></div>
+    </div>
     <div id="again" class="again" hidden></div>
     <form id="composer" class="composer">
       <div class="composer-top">
         <textarea id="question" rows="2" maxlength="20000" placeholder="Ask something" aria-label="Your question"></textarea>
+        <div id="glass" class="glass" role="slider" tabindex="0" aria-label="Noise in every layer" aria-valuemin="0" aria-valuemax="0.3" hidden></div>
         <button id="ask" class="main" type="submit">Ask</button>
       </div>
+      <div id="glass-line" class="glass-line" hidden></div>
       <div class="composer-row">
         <label class="check" title="The same question to the normal and to the changed model."><input id="compare" type="checkbox" checked> Side by side</label>
-        <label class="check" title="Off: each question starts a new talk, so that a difference comes only from what you pulled. On: the talk goes on, with what the changed model said."><input id="goeson" type="checkbox"> Remember the talk</label>
+        <label class="check" title="Off: each question starts a new talk, so that a difference comes only from what you pulled. On: the talk goes on, with what the changed model said."><input id="goeson" type="checkbox"> Remember</label>
+        <label class="check" title="It thinks before it answers. That can take several hundred words."><input id="thinking" type="checkbox"> Think first</label>
         <button id="settings" class="quiet small" type="button" aria-expanded="false" aria-controls="settings-box">Settings</button>
       </div>
       <div id="settings-box" class="settings" hidden>
         <label>Longest answer <input id="max" type="number" min="1" max="8192" value="120"> tokens</label>
         <label>Temperature <input id="temperature" type="number" min="0" max="2" step="0.1" value="0"></label>
         <label>Seed <input id="seed" type="number" min="0" max="2147483647" value="0"></label>
-        <label class="check"><input id="thinking" type="checkbox"> Let it think first</label>
         <p>At temperature 0 the model always takes the likeliest word, so a difference comes from what you pulled and not from chance.</p>
       </div>
     </form>
@@ -50,18 +55,17 @@
       <form id="goto" class="goto">
         <input id="address" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="2000" aria-label="An address to pull out or put back" aria-describedby="readout">
         <button type="submit" id="pull">Pull out</button>
-        <button type="button" id="more" class="quiet" aria-label="Bend it instead" title="Bend it instead">▾</button>
-        <button type="button" id="show" class="quiet">Show</button>
+        <button type="button" id="more" class="quiet" aria-label="Something else than pulling it out, or only for a time" title="Something else than pulling it out, or only for a time">▾</button>
       </form>
-      <button id="find" class="quiet" type="button" aria-expanded="false" aria-controls="find-box">Find neurons</button>
+      <button id="find" class="quiet" type="button" aria-expanded="false" aria-controls="find-box" title="Look for neurons by a text or by words.">Neurons</button>
       <button id="experts" class="quiet" type="button" aria-expanded="false" aria-controls="experts-box" title="Who is called for what: a map of all experts." hidden>Experts</button>
       <button id="push" class="quiet" type="button" aria-expanded="false" aria-controls="push-box" title="Adds the difference between two texts to every word.">Push</button>
-      <button id="each" class="quiet" type="button" title="Asks the last question again and again, each time with one other layer out.">Try each layer</button>
+      <button id="each" class="quiet" type="button" title="Asks the last question again and again, each time with one other layer out.">Each layer</button>
       <button id="surprise" class="quiet" type="button" title="Pulls something out that you would not have thought of, and asks.">Surprise me</button>
     </div>
+    <div id="tray" class="tray" hidden></div>
     <div id="find-box" class="find" hidden></div>
     <div id="push-box" class="find" hidden></div>
-    <div id="tray" class="tray" hidden></div>
     <div id="picker" class="picker"></div>
     <div id="sheet" class="sheet" hidden></div>
     <div id="experts-box" class="atlas" hidden></div>

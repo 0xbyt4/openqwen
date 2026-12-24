@@ -3,7 +3,9 @@ import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { about, format, parse, problem, read, tidy } from "../../openqwen/web/address.js";
 import { covers, parseTime, timeText, timeWords } from "../../openqwen/web/time.js";
-import { wrap } from "../../openqwen/web/card.js";
+import { map, pieces, wrap } from "../../openqwen/web/card.js";
+import { around } from "../../openqwen/web/word.js";
+import { nameOfNoise } from "../../openqwen/web/glass.js";
 import { byLayer, stepWords, wordAt } from "../../openqwen/web/hunt.js";
 import { best, cover, sharesOf } from "../../openqwen/web/glance.js";
 import { shade, step } from "../../openqwen/web/experts.js";
@@ -345,4 +347,29 @@ test("noise in every layer is the glass, and counts as all these layers", () => 
   assert.equal(sum(off, 0), "Out: 1 attention part. Out for a time: 1. Noise 0.2 everywhere");
   assert.equal(off.counts().noisy, 40);
   assert.equal(OffSet.from(big, ["L1-39~0.2"]).drink, undefined);
+});
+
+test("the small map is drawn, and noise shows on every layer it is in", () => {
+  const drawn = [], pen = { fillRect(...at) { drawn.push([this.fillStyle, ...at]); } }, ink = { off: "off", attn: "attn", mlp: "mlp" };
+  map(pen, big, ["L10-14"], 0, 0, 128, 132, ink);
+  assert.equal(drawn.filter(([c]) => c === "off").length, 5 * 32);
+  drawn.length = 0;
+  map(pen, big, ["L1-40~0.2@think"], 0, 0, 128, 132, ink);
+  assert.equal(drawn.filter(([c]) => c === "off").length, 40 * 32);
+});
+
+test("the words said under a time keep their mark when the text is broken into lines", () => {
+  const text = "one two three four", marks = [[4, 13]];
+  assert.deepEqual(pieces(text, [text], marks), [[["one ", false], ["two three", true], [" four", false]]]);
+  assert.deepEqual(pieces(text, ["one two", "three …"], marks), [[["one ", false], ["two", true]], [["three", true], [" …", false]]]);
+  assert.deepEqual(pieces(text, [text], []), [[[text, false]]]);
+});
+
+test("a pressed word gives the times that begin, end or stand there", () => {
+  assert.deepEqual(around("@6"), { on: ["6-"], only: ["6"], until: ["1-6"], black: ["6-14"] });
+  assert.deepEqual(around("@think6").on, ["think6-", "answer"]);
+});
+
+test("a glass has the name of the size at or below it", () => {
+  assert.deepEqual([0, 0.05, 0.12, 0.2, 0.6].map(nameOfNoise), ["Sober", "Barely tipsy", "Tipsy", "Drunk", "Gone"]);
 });

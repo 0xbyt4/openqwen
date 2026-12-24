@@ -46,13 +46,13 @@ export function byLayer(set) {
 }
 
 export class Hunts {
-  /** hooks: events(body, onEvent) runs one hunt, tree(), ready(), margin(rows | null), row(n), pull(turn, side, set, again), save() */
-  constructor(hooks) { this.hooks = hooks; }
+  /** `box` holds the offer. hooks: events(body, onEvent) runs one hunt, tree(), ready(), margin(rows | null), row(n), pull(turn, side, set, again), save() */
+  constructor(place, hooks) { Object.assign(this, { place, hooks }); }
 
-  /** The offer below an answer, for one of its words. */
+  /** The offer for one word of an answer. */
   offer(turn, side, word, view) {
     this.away();
-    if (!word || turn.settings?.push?.length || (side === "changed" && turn.push?.length)) return;
+    if (side === "changed" && turn.push?.length) return void fill(this.place, h("p.faint", null, "A pushed answer cannot be hunted in yet. Press the word in the normal answer."));
     const experts = this.hooks.tree().layers[0].mlp === "experts", kinds = ["neurons", "heads", ...(experts ? ["experts"] : [])];
     let what = "neurons";
     const to = h("input", { type: "text", maxLength: 100, placeholder: "another word", "aria-label": "The word that shall come instead" });
@@ -62,15 +62,14 @@ export class Hunts {
       h("button", { type: "button", title: "Looks for the fewest parts whose removal takes this word out of the answer. A few minutes at most.", onclick: () => start(null) }, `Make it forget “${word}”`),
       h("span", null, h("span.faint", null, "or say "), to, h("button.quiet.small", { type: "submit" }, "instead")),
       h("span.hunt-kinds", null, h("span.faint", null, "by its"), tabs));
-    view.el.append(this.box);
-    this.box.scrollIntoView({ block: "nearest" });
+    fill(this.place, this.box, h("p.faint", null, "It looks for the fewest parts whose removal takes the word away. A few minutes at most."));
   }
 
-  away() { this.box?.remove(); this.box = null; }
+  away() { fill(this.place); }
 
   async #start(turn, side, word, what, to, view) {
     if (!this.hooks.ready()) return;
-    this.away();
+    this.hooks.begin();
     const goal = to ?? word, line = h("p.hunt-line"), track = h("div.hunt-track", { "aria-hidden": "true" }), rows = new Map();
     const box = h("section.hunt", null, h("h3", null, to ? `Making it say “${to}” for “${word}”` : `Hunting for “${word}”`), track, line);
     view.el.append(box);

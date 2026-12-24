@@ -51,7 +51,7 @@ export class TurnView {
     const box = h(`div.answer.${side}`, { tabIndex: 0, role: "group", "aria-label": `${side === "normal" ? "Normal" : "Changed"} answer. Left and right walk through its words, Enter looks inside.` }, title, thought, text, end);
     const el = (e) => (e.target.dataset?.i === undefined ? null : e.target);
     const token = (span) => turn[side].tokens[Number(span.dataset.i)];
-    box.addEventListener("pointerover", (e) => el(e) && this.hooks.hint(e.target, token(e.target)));
+    box.addEventListener("pointerover", (e) => el(e) && this.hooks.hint(e.target, token(e.target), turn, side));
     box.addEventListener("pointerout", () => this.hooks.hint(null));
     box.addEventListener("click", (e) => el(e) && this.hooks.word(turn, side, Number(e.target.dataset.i), e.target));
     box.addEventListener("blur", () => { box.querySelector(".at")?.classList.remove("at"); this.hooks.hint(null); });
@@ -62,7 +62,7 @@ export class TurnView {
         const next = spans[Math.max(0, Math.min(spans.length - 1, i + (e.key === "ArrowRight" ? 1 : -1)))];
         at?.classList.remove("at");
         next?.classList.add("at");
-        if (next) this.hooks.hint(next, token(next));
+        if (next) this.hooks.hint(next, token(next), turn, side);
         e.preventDefault();
       } else if (e.key === "Enter" && at) this.hooks.word(turn, side, i, at);
     });
