@@ -5,11 +5,10 @@ import unittest
 import mlx.core as mx
 import numpy as np
 
-from tests import tiny
-from tests.test_slope import inside_of
-
 from openqwen.slope import SHARED
 from openqwen.trial import Part, Place, Trial
+from tests import tiny
+from tests.test_slope import inside_of
 
 HEAD = Part("head", 3, 1)
 DENSE = [[], [Part("neuron", 2, 0, 5), Part("neuron", 5, 0, 60)], [HEAD], [Part("neuron", 6, 0, 3, times=4.0), HEAD]]

@@ -116,7 +116,8 @@ as above, without the `@`) it pushes only then.
 ## The one place where the inside is touched: points
 
 `openqwen/points.py`. The forward pass is mlx-vlm's own. While somebody listens at a named point, the modules at that point (and no
-others) are tapped: they ask `at(name, value, **about)`. Afterwards they are set back. With nobody listening not a line of ours runs.
+others) are tapped: they ask `at(name, value, **about)`. Afterwards they are set back. With nobody listening not a line of ours runs,
+but for one repair: `openqwen/guard.py` keeps the library's mask for Qwen4's sparse attention inside its own memory in a text of two tokens.
 A listener reads the value or returns another one. Switches are listeners that return zero (or
 the input, for a norm or a layer); everything that looks is a listener that reads. No second way into the model.
 
@@ -146,6 +147,9 @@ lab.run(messages, off, settings, emit, stop)   # one answer; emit gets the event
 lab.compare(messages, off, settings, emit, stop)   # the normal and the changed model, one word each in turn
 lab.look(tokens, position, off, push)      # what each layer would have said at that place, in the changed model
 lab.find(kind, off=, push=, ...)           # neurons: kind "text", "difference", "words"
+lab.damage(messages, off, settings, emit, stop, ways, layers, words)   # where the damage sits, row by row
+lab.heal(messages, off, settings, emit, stop, layer, way)              # one answer with healthy states at a place
+lab.transplant(giver, taker, settings, emit, stop, layers, take, ...)  # the state of one question in another's answer
 lab.neuron(address)                        # what is known of one neuron: the words that it pushes up and down
 ```
 
@@ -289,6 +293,79 @@ from these files without the model, so the map can be read while the model answe
   group off and measures the surprise (minus the logarithm of the chance) at every next word of the three subjects. It does the same with
   three draws of as many experts of the same layers that are together called as often on all words (`busy`), and three that are called as often on
   the group's own words (`alike`). Only a group that does more harm than both, and far more on its own kind than elsewhere, is called real.
+
+## States of one run in another
+
+`openqwen/patch.py`. One run gives: a listener keeps the value at a point for each word. Another run takes: a listener at the same point hands
+the kept value out in the place of its own. Nothing else is touched.
+
+**The state after a layer** is the value at `L12.out`: all that this word hands to the next layer. In Qwen3.5 it is one vector, in Qwen4 four, side by
+side (8,192 numbers a word). All four go over together: each part reads a mixture of them, and the mixture's weights are computed from the
+four themselves, so one stream alone would be a state that no run ever had. A part's output (`L12.attn.out`, `L12.mlp.out`) is one vector; what spreads
+it over the streams (the gates) stays the taker's.
+
+**What still leaks past a replaced place.** The state after a layer is all that later layers know of *this word*. It is not all that they know:
+1. *Other words.* In every later layer a word reads the words before it: full attention through their keys and values, linear attention through its running
+   sum and the last three words that it holds. All of that is made from the states after the place, so where a word was not replaced its own state is read.
+2. *Later words of the answer.* A new word runs through the layers up to the place too, and reads there what the taker kept. It is the taker's
+   text up to the place and a mixture after it. That is why a transplanted answer can begin with one question and go on with the other.
+3. *The n-gram part* reads the last three words themselves, not a state, and hands on its last nine words through a short filter. It sits in Qwen4's
+   layer 2. A place at layer 2 or later is behind it; at layer 1 the taker's own words come in once more.
+Only when every word, those of the answer too, gets the giver's state is nothing of the taker left but the layers after the place.
+
+### Find the damage
+
+The yardstick is the healthy answer: its first 16 words, and its end if it is shorter. The healthy, the broken and each healed model read the question and
+these words in one pass of the same shape. At each of them stands the row of chances for the next word.
+
+`recovered = 1 - far(healed) / far(broken)`, where `far` is the share of the chances that sits on other words than in the healthy model (as `shift` in a
+comparison), averaged over these words. 1 is the healthy run bit for bit, 0 the broken one, below 0 is worse than broken. The chance of one word alone is
+not enough: it can rise above the healthy one, it can stay while all others change, and the damage often shows at a later word. What the measure does not show:
+- Each word is judged with the *healthy* words before it. A free answer that went wrong at its first word stays wrong; `heal` lets the model speak.
+- `far` ends at 1. Of two answers that are both quite wrong it does not say which is nearer.
+- `moved` in the first event says how large the damage is. **A small damage gives rows that mean nothing.** A run in which healthy and broken states
+  meet is a run that never was, and that alone moves some chances where two words are nearly even. On Qwen4 a damage that moved 0.06 of one word's
+  chances gave rows between -969% and 100%; one that moved 1.6 gave a clean picture. So under one word's worth in all, `faint` is a sentence that says so.
+- Below 0 can also be true: with four layers off, healing up to the third can be worse than healing none, because the fourth alone does more harm.
+
+A switch or a push with a time works in its time here too: the healthy states are those of a run without it, and the answer begins where the prompt ends.
+
+| `way` | What gets its healthy state back | What it says |
+|---|---|---|
+| `all` | every word, after layer n | 1 from the last damaged layer on: what is missing is done by later layers |
+| `question` | the words of the question | falls when the damage has been read out of them: from there on it is too late to heal them |
+| `answer` | from the question's end mark on | rises as the damage gathers where the answer is made; 1 after the last layer |
+| `attn`, `mlp` | what this one part adds, on every word | which part does the damage, and which later ones pass it on |
+| a number | one word | which word carries the damage at that depth (`ways="words"`: each in turn) |
+
+Rows do not add up to 1: parts read each other. Before the first damaged layer the healthy and the broken state are the same, so every row is 0.
+`whole_from` and `too_late_from` (under a tenth) in the last event name the two layers in words.
+
+A row costs less than one reading of the text: what lies before the place is known from the broken run, and MLX computes only what is asked for.
+Two states a layer are held for each word, so a talk may have 512 tokens.
+
+Events: `{"event": "start", "ids", "asked": [text, ...], "question_ends", "healthy", "broken", "moved", "words": [[text, moved], ...], "faint", "layers", "ways"}`,
+then for each row `{"event": "place", "layer", "way", "recovered", "right", "of"}` (`right`: how many of the words are the likeliest again), then
+`{"event": "end", "reason": "done" | "stopped", "seconds", "whole_from", "too_late_from"}`. `heal` has the events of a run.
+
+### Transplant a thought
+
+Question A gives, question B takes. **Which word's state goes to which word** is counted from the end, because the lengths differ and the ends mean the same:
+- `take="end"`: from the question's end mark on. These tokens are the template's, the same in both, so each goes to its twin. Here the model
+  has read the question and not yet said a word.
+- `take={"from": "France", "to": "Japan"}`: a word of A into a word of B, last token to last token, as far as both reach. The last token of a name has read the
+  whole name. The last place where the word stands counts.
+- `take="all"`: every word, from the end. Where B is longer its first words stay its own.
+A word's place in the text is not in its state (it is added when words are compared), so the shift does no harm by itself.
+
+`share` mixes both states; 0.5 is the middle. With `follow` the giver reads each new word too and gives its state again. This is the default, but not for
+a word: a word is given once. Without it the first words can come from A and the rest is read out of B again.
+
+Events: `{"event": "start", "giver", "taker" (both own answers), "between" (how far their chances are apart where they part), "follow", "places": [[text of A, text of B], ...], "layers"}`, for each layer
+`{"event": "place", "layer", "text", "says": "giver" | "taker" | "other", "at", "like_giver", "like_taker"}`, then `end`. `like_giver` and `like_taker`
+compare the chances at one place, `at`: where the two own answers part, or where the new answer leaves both, if that comes first. Up to there all three have
+said the same words. (At the first word they often say the same: "The capital of ...") 1 is the same chances, 0 nothing in common. The two do not
+add up to 1: a word that is neither's has both near 0. `says` compares whole texts.
 
 ## HTTP
 

@@ -7,7 +7,7 @@ import mlx.core as mx
 import numpy as np
 
 import tests.tiny as tiny
-from openqwen import lens, noise, run, sober, talk
+from openqwen import lens, noise, sober, talk
 from openqwen.switches import Switches
 from openqwen.when import Clock
 from tests import test_run
