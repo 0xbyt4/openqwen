@@ -9,6 +9,7 @@ import mlx.core as mx
 
 from openqwen.points import Points
 from openqwen.switches import Switches
+from openqwen.when import Clock
 
 TYPES = ("qwen3_5", "qwen3_5_moe", "qwen4_exp", "qwen4_moe")
 BUFFERS = ("layer_multipliers", "ngram_heads_offsets", "ngram_heads_vocab_sizes")
@@ -28,6 +29,8 @@ class Lab:
         self.ends = ends  # the ids that end an answer
         self.points = Points(language_model)
         self.lock = threading.RLock()
+        self.prompts = []  # the last ones that ran (when.py)
+        self.beginnings = None  # how the chat template lets the model begin, found when it is first needed
 
     def anatomy(self):
         from openqwen import anatomy
@@ -40,7 +43,8 @@ class Lab:
 
     def listeners(self, off):
         """The switches as pairs for `points.listening(*pairs)`."""
-        return Switches(off, self.points).pairs
+        clock = Clock(self)
+        return clock.pairs(Switches(off, self.points, clock).pairs)
 
     def run(self, messages, off, settings, emit, stop):
         from openqwen import run

@@ -6,6 +6,7 @@ import mlx.core as mx
 
 from openqwen.push import pushes
 from openqwen.switches import Switches
+from openqwen.when import Clock, Story, inside_thought, marks, remember
 
 BLOCK = 512  # tokens of the prompt between two looks at `stop`
 LIKELIEST = 5
@@ -68,7 +69,10 @@ class Answer:
         self.lab = lab
         self.settings = _settings(settings)
         self.prompt = _prompt(lab, messages, self.settings["thinking"])
-        self.pairs = Switches(off, lab.points).pairs + pushes(lab, self.settings["push"])
+        clock = Clock(lab, self.prompt)
+        self.pairs = clock.pairs(
+            Switches(off, lab.points, clock).pairs + pushes(lab, self.settings["push"], clock)
+        )
         self.cache = lab.language_model.make_cache()
         self.places = (None, None)  # what the library's model remembers between two calls: it belongs to one answer
         self.place = -1  # the number of the newest word
@@ -83,8 +87,10 @@ class Answer:
         spent = 0.0  # without the time of the other side
         yield {"event": "start", "prompt_tokens": len(self.prompt), "ids": self.prompt}
         text = Text(self.lab.tokenizer)
-        opened, closed = (self.lab.tokenizer.convert_tokens_to_ids(t) for t in ("<think>", "</think>"))
-        thinking = _inside(self.prompt, opened, closed)
+        opened, closed = marks(self.lab)
+        thinking = inside_thought(self.prompt, opened, closed)
+        story = Story(opened, closed, thinking)
+        remember(self.lab, self.prompt)
         key = mx.random.key(self.settings["seed"])
         reason, count, ids = "length", 0, self.prompt
         while count < self.settings["max_tokens"]:
@@ -117,7 +123,9 @@ class Answer:
                 "thinking": thinking,
                 "p": self.chance(token),
                 "top": likeliest,
+                "when": story.label,
             }
+            story.say(token)
             count, ids = count + 1, [token]
         yield {
             "event": "end",
@@ -173,14 +181,6 @@ class Text:
             return ""
         self.known, self.given = self.given, len(self.ids)
         return now[len(before) :]
-
-
-def _inside(ids, opened, closed):
-    """Whether the prompt ends inside a thought."""
-    for token in reversed(ids):
-        if token in (opened, closed):
-            return token == opened
-    return False
 
 
 def _prompt(lab, messages, thinking):
