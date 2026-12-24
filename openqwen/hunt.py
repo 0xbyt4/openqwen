@@ -47,6 +47,7 @@ RESERVE = 256  # parts behind them, in the order of their slopes, for a word tha
 STEPS = (1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256)
 MOST = 768  # a larger set on the way is given up
 GROUPS = 32  # a large set is put back in so many groups first
+ENOUGH = 16  # a row up to this length that takes the word away is taken at once
 PATIENCE = 2  # steps that may bring nothing
 LOUD = 4.0
 ROUNDS = 10
@@ -128,6 +129,7 @@ class Hunt:
         self.to = settings["to"]
         self.began = time.monotonic()
         self.late = Until(stop, lambda: time.monotonic() - self.began > settings["seconds"])
+        self.sure = SURE
         self.runs = 0  # sets tried in the search
         self.nearest = None  # (how far the word is from gone, its chance, the set)
 
@@ -168,9 +170,10 @@ class Hunt:
                 break
             if (goal := self.missed(said)) is not None:
                 self.tell("again", answer=said.text, count=len(parts))
-                if goal in goals:  # the search and the talk round differently here: ask for more
-                    break
-                goals.append(goal)
+                if goal in goals:  # the talk rounds in 16 bits and the search does not: ask for more
+                    self.sure += 1.0
+                else:
+                    goals.append(goal)
                 continue
             broken = self.broken(parts)
             if broken is None:
@@ -367,25 +370,33 @@ class Hunt:
             parts = grown
 
     def grow(self, parts, looks):
-        """More parts: the shortest row of good ones that is enough, or the one that comes nearest."""
-        singles = self.singles(parts, looks)
-        if not singles:
-            return parts if singles is not None else None
-        rows = [[*parts, *singles[:k]] for k in STEPS if k <= len(singles) and len(parts) + k <= MOST]
-        tried = self.tryout(rows)
+        """More parts, taken from the front of two orders: as they did alone, and as their slopes say.
+
+        Many parts at once bring less each, and after some of them the slopes are other ones. So the row that brings most for the root
+        of its length is taken, not the longest.
+        """
+        found = self.singles(parts, looks)
+        if not found:
+            return parts if found is not None else None
+        orders = [found, sorted(found, key=self.slope.get, reverse=True)]
+        rows = [order[:k] for k in STEPS if k <= len(found) and len(parts) + k <= MOST for order in orders]
+        tried = self.tryout([[*parts, *row] for row in rows])
         if not tried:
             return None
-        for row, looks in zip(rows, tried):
-            if self.met(looks):
-                return row
-        return min(zip(rows, tried), key=lambda pair: self.lack(pair[1]))[0]
+        lack = self.lack(looks)
+        worth = [(lack - self.lack(new)) / len(row) ** 0.5 for row, new in zip(rows, tried)]
+        best = rows[max(range(len(rows)), key=worth.__getitem__)]
+        for row, new in zip(rows, tried):
+            if self.met(new) and len(row) <= max(ENOUGH, 2 * len(best)):
+                return [*parts, *row]
+        return [*parts, *best]
 
     def singles(self, parts, looks):
         """The parts that help most when each is added alone, best first: chosen by their slopes, then really tried."""
         weights = []
         for i, (place, look) in enumerate(zip(self.trial.places, looks)):
             weight = [0.0] * len(place.asked)
-            weight[look.at] = 1.0 if look.margin < (SURE if i < self.goals else 2.0) else 0.25
+            weight[look.at] = 1.0 if look.margin < (self.sure if i < self.goals else 2.0) else 0.25
             weights.append(weight)
         found = self.trial.gains(
             parts, weights, self.late, lambda n: self.tell("back", layer=n, count=len(parts), careful=self.careful)
@@ -430,8 +441,9 @@ class Hunt:
                 for group, table in neurons[n].items():
                     add(table, lambda i, f: Part("neuron", n, group, i, dense, f))
         rows.sort(key=lambda row: -row[0])
-        rows = [part for _, part in rows if (part.kind, part.layer, part.group, part.n) not in taken]
-        return rows[: POOL + RESERVE]
+        rows = [row for row in rows if (row[1].kind, row[1].layer, row[1].group, row[1].n) not in taken][: POOL + RESERVE]
+        self.slope = {part: worth for worth, part in rows}
+        return [part for _, part in rows]
 
     def shrink(self, parts):
         """Put back all that can be put back, then try to do the work of two parts with one."""
@@ -508,11 +520,10 @@ class Hunt:
         return tried
 
     def met(self, looks):
-        return all(look.margin >= (SURE if i < self.goals else 0) for i, look in enumerate(looks))
+        return all(look.margin >= (self.sure if i < self.goals else 0) for i, look in enumerate(looks))
 
-    @staticmethod
-    def lack(looks):
-        return sum(max(0.0, SURE - look.margin) for look in looks)
+    def lack(self, looks):
+        return sum(max(0.0, self.sure - look.margin) for look in looks)
 
     @staticmethod
     def sane(looks):
