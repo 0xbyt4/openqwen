@@ -7,11 +7,20 @@ leaves the layer, on every word of the prompt and of the answer. Nothing is lear
 The first token of each text is left out of the mean when there are others: its state is unlike all the rest.
 """
 
+from typing import NamedTuple
+
 import mlx.core as mx
 
 
 class PushError(ValueError):
     """A push that says nothing. The text is a sentence for the person."""
+
+
+class Changed(NamedTuple):
+    """Switches and pushes together. Whoever reads a changed model takes this where a list of addresses may stand."""
+
+    off: list
+    push: list
 
 
 def pushes(lab, wanted):

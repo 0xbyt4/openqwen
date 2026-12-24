@@ -57,7 +57,7 @@ def main(pipe: Connection, folder: str, stand_in: bool, cpu: bool) -> None:
         send({"done": True, "error": sentence(error)})
         return
     calls = {
-        "look": lambda job: lab.look(job["tokens"], job["position"], job["off"]),
+        "look": lambda job: lab.look(job["tokens"], job["position"], job["off"], job["push"]),
         "find": lambda job: lab.find(job["kind"], **job["about"]),
         "neuron": lambda job: lab.neuron(job["address"]),
     }

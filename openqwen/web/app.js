@@ -37,7 +37,7 @@ const shelf = new Shelf({
   dare: (d) => { S.dare = d; if (d.ask) $("question").value = d.ask; drawAgain(); $("question").focus(); },
 });
 const finder = new FindBox($("find-box"), {
-  tree: () => S.tree, off: () => S.off, go: (address) => go(parse(address)),
+  tree: () => S.tree, off: () => S.off, push: () => S.push, go: (address) => go(parse(address)),
   toggle: (address, out) => change((off) => off.set(parse(address), out)),
   pull: (list) => change((off) => off.read(list)), ready: () => ready(), opened: () => pusher.close(),
 });
@@ -464,7 +464,7 @@ async function look(turn, side, i, el) {
   try {
     S.busy = { stop: () => {} };
     drawBusy();
-    const seen = await call("POST", "/api/look", { tokens: [...turn.prompt, ...turn[side].tokens.map((t) => t.id)], position: turn.prompt.length + i, off: side === "changed" ? turn.off : [] });
+    const seen = await call("POST", "/api/look", { tokens: [...turn.prompt, ...turn[side].tokens.map((t) => t.id)], position: turn.prompt.length + i, off: side === "changed" ? turn.off : [], push: side === "changed" ? turn.push ?? [] : [] });
     finishMargin();
     el.classList.add("looked");
     let first = null; // the layer from which on the word stays the likeliest

@@ -344,12 +344,13 @@ def look_job(body: dict) -> dict:
         raise Refused("'tokens' must be a list of token numbers.", 400)
     if type(position) is not int or not 0 < position < len(tokens):
         raise Refused("'position' must be a place after the first token.", 400)
-    return {"op": "look", "tokens": tokens, "position": position, "off": addresses(body)}
+    return {"op": "look", "tokens": tokens, "position": position, "off": addresses(body), "push": pushes(body.get("push", []))}
 
 
 def find_job(body: dict) -> dict:
     kind = body.get("kind")
-    about: dict = {"off": addresses(body), "limit": int(number(body.get("limit"), 1, 500, 60))}
+    limit = int(number(body.get("limit"), 1, 500, 60))
+    about: dict = {"off": addresses(body), "push": pushes(body.get("push", [])), "limit": limit}
     if kind == "text":
         about["text"] = text_of(body, "text")
     elif kind == "difference":
