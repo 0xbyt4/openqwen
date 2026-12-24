@@ -15,7 +15,7 @@ class Words:
 
     def encode(self, text, add_special_tokens=False):
         found = re.findall(r"\w+|[^\w\s]", text)
-        return [sum(map(ord, w)) % 100 if w[0].isalnum() else 100 + ord(w) % 28 for w in found]
+        return [sum(map(ord, w)) % 100 if len(w) > 1 or w.isalnum() else 100 + ord(w) % 28 for w in found]
 
     def decode(self, ids):
         return "".join(f" {LETTERS[i // 10]}a{LETTERS[i % 10]}" if i < 100 else "." for i in map(int, ids))
