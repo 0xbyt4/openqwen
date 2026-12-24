@@ -9,6 +9,7 @@ import mlx.core as mx
 
 from openqwen.points import Points
 from openqwen.switches import Switches
+from openqwen.talk import Talk
 
 TYPES = ("qwen3_5", "qwen3_5_moe", "qwen4_exp", "qwen4_moe")
 BUFFERS = ("layer_multipliers", "ngram_heads_offsets", "ngram_heads_vocab_sizes")
@@ -27,6 +28,7 @@ class Lab:
         self.tokenizer = tokenizer
         self.ends = ends  # the ids that end an answer
         self.points = Points(language_model)
+        self.talk = Talk(language_model, self.points)  # what was read and said, so that it is not done twice
         self.lock = threading.RLock()
 
     def anatomy(self):

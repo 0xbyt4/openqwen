@@ -30,7 +30,7 @@ def _push(lab, one):
     if isinstance(strength, bool) or not isinstance(strength, (int, float)) or not abs(strength) <= 1000:
         raise PushError("The strength of a push is a number from -1000 to 1000.")
     point = f"L{layer}.out"
-    away, towards = (_mean_state(lab, point, one[side]) for side in ("from", "to"))
+    away, towards = (lab.talk.once(("push", point, one[side]), lambda: _mean_state(lab, point, one[side])) for side in ("from", "to"))
     way = (towards - away) * strength
     mx.eval(way)
     return point, lambda name, value, about: value + way.astype(value.dtype)
