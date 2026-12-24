@@ -12,12 +12,13 @@ import time
 import zlib
 from collections.abc import Callable, Iterator
 from functools import cache
-from itertools import chain
 
 import numpy as np
 
 from openqwen import atlas
 from openqwen.address import NEURONS, AddressError, parse
+from openqwen.when import READ, THINK, When, WhenError
+from openqwen.when import parse as time_of
 
 MODELS = [
     {"folder": "/stand-in/experts", "name": "Stand-in with experts, 40 layers", "type": "stand-in"},
@@ -42,6 +43,7 @@ OTHER = (
     "I am a stand-in, so I have no real answer to that. Ask me for the capital of France, or let me count to twenty. "
     "Then pull something out and ask again."
 )
+THOUGHT = "The question is short. I look it up in my list. "
 ODD = [
     "the",
     "of",
@@ -161,24 +163,35 @@ class Lab:
             part = {"layer": 0.12, "attn": 0.05, "head": 0.05, "norm": 0.02, "ple": 0.03, "shared": 0.05}.get(kind, 0.06)
             part *= len(address.items) / items if address.items else 1
             gone += part * (len(address.neurons) / size if kind in NEURONS else 1)
+        if address.noise is not None:
+            return gone * min(3.0, address.noise / 2)
         return gone * (min(3.0, abs(1 - address.times)) if address.hold is None else 3.0)
 
-    def words(self, messages: list[dict], off: list[str], pushed: list[str]) -> Iterator[tuple[str, float]]:
+    def words(self, messages: list[dict], off: list[str], push: list[dict] = (), thinking: bool = False) -> Iterator[tuple[str, float, bool, str]]:
+        """The words with their chance, whether they are thought, and their own time. A word is spoiled only by what is at work on it."""
         question = messages[-1]["content"].lower()
         answer = next((a for key, a in ANSWERS.items() if key in question), OTHER)
-        gone = min(1.0, self.check(off) + 0.1 * len(pushed))
-        off = [*off, *pushed]
-        chance = random.Random(zlib.crc32(repr((question, sorted(off))).encode()))
+        changes = [(text, parse(text).when, self._gone(text)) for text in off]
+        try:
+            changes += [(f"push {p['layer']} {p['to']}", time_of(p["when"]) if p.get("when") else None, 0.1) for p in push]
+        except WhenError as error:
+            raise AddressError(f"A push: {error}") from error
+        chance = random.Random(zlib.crc32(repr((question, sorted(text for text, _, _ in changes))).encode()))
         said: list[str] = []
-        for word in re.findall(r"\S+\s*", answer):
-            hurt = min(0.96, gone * 1.5 + (0.12 if off else 0) * (len(said) > 2))
-            if off and chance.random() < hurt:
+        plan = [(THINK, k, w) for k, w in enumerate(re.findall(r"\S+\s*", THOUGHT), 1)] if thinking else []
+        plan += [("answer", k, w) for k, w in enumerate(re.findall(r"\S+\s*", answer), 1)]
+        gone = 0.0
+        for part, k, word in plan:
+            now = [size for _, when, size in changes if when is None or when.part == READ or when.covers((part, k))]
+            gone = min(1.0, sum(now))
+            hurt = min(0.96, gone * 1.5 + (0.12 if now else 0) * (k > 3))
+            if now and chance.random() < hurt:
                 word = chance.choice(ODD) + " " if chance.random() < 0.6 or not said else said[-1]
             said.append(word)
-            yield word, max(0.04, 0.97 - hurt - chance.random() * 0.2)
-        if gone > 0.5:
-            while True:
-                yield said[-1], 0.9
+            yield word, max(0.04, 0.97 - hurt - random.Random(k).random() * 0.2), part == THINK, f"@{When(part, k, k)}"
+        while gone > 0.5:
+            k += 1
+            yield said[-1], 0.9, False, f"@{k}"
 
     def run(self, messages: list[dict], off: list[str], settings: dict, emit: Callable, stop: threading.Event) -> None:
         for event in self._events(messages, off, settings, stop):
@@ -219,15 +232,11 @@ class Lab:
                     emit({"event": "parted", "i": len(said["normal"]) - 1, "said": words})
 
     def _events(self, messages: list[dict], off: list[str], settings: dict, stop: threading.Event) -> Iterator[dict]:
-        pushed = [f"push {p['layer']} {p['to']}" for p in settings.get("push", [])]
         self.check(off)
         prompt = [number(w) for m in messages for w in re.findall(r"\S+\s*", m["content"])]
         yield {"event": "start", "prompt_tokens": len(prompt), "ids": prompt}
         began, count, reason = time.monotonic(), 0, "stop"
-        thought = [(w + " ", 0.8) for w in ("The", "question", "is", "short.", "I", "look", "it", "up", "in", "my", "list.")]
-        spoken = self.words(messages, off, pushed)
-        plan = [(t, p, True) for t, p in thought] if settings.get("thinking") else []
-        for text, p, thinking in chain(plan, ((t, p, False) for t, p in spoken)):
+        for text, p, thinking, when in self.words(messages, off, settings.get("push", []), settings.get("thinking", False)):
             if stop.is_set() or count >= settings["max_tokens"]:
                 reason = "stopped" if stop.is_set() else "length"
                 break
@@ -235,7 +244,7 @@ class Lab:
             rest = random.Random(zlib.crc32(text.encode()) + count).sample(WORDS, 4)
             top = [[text, p]] + [[" " + w, (1 - p) * share] for w, share in zip(rest, (0.4, 0.2, 0.1, 0.05), strict=True)]
             called = {"calls": drawn(count, "prose", [text])[0].ravel().tolist()} if settings.get("calls") else {}
-            yield {"event": "token", "i": count, "id": number(text), "text": text, "thinking": thinking, "p": p, "top": top, **called}
+            yield {"event": "token", "i": count, "id": number(text), "text": text, "thinking": thinking, "p": p, "top": top, "when": when, **called}
             count += 1
         yield {"event": "end", "reason": reason, "seconds": time.monotonic() - began, "tokens": count}
 
@@ -269,12 +278,23 @@ class Lab:
             found.append({"address": address, "value": 24 * 0.96**k, "token": places[at], "where": at})
         return {"neurons": found, "scanned": self.tree["neurons_total"], "note": "Drawn by lot: this is a stand-in."}
 
+    def sober(self, tokens: list[int], start: int, part: str, emit: Callable, stop: threading.Event) -> None:
+        """How much noise each layer takes, drawn by lot."""
+        chance, ladder = random.Random(repr((tokens, part))), [0.25, 0.5, 1.0, 2.0, 4.0, 8.0, 16.0, None]
+        for row in self.tree["layers"]:
+            if stop.is_set():
+                break
+            time.sleep(PAUSE)
+            limit = ladder[min(7, max(0, round(chance.gauss(1 + row["n"] / 10, 1))))]
+            emit({"event": "limit", "n": row["n"], "limit": limit, "kept": [[limit or 16.0, 0.4 if limit else 0.9]]})
+        emit({"event": "end", "reason": "stopped" if stop.is_set() else "stop", "words": len(tokens) - start, "normal": 1.0, "seconds": 1.0})
+
     def hunt(
         self, messages: list[dict], word: str, off: list[str], settings: dict, emit: Callable, stop: threading.Event
     ) -> None:
         """The way of a hunt with invented numbers, so that the page has something to show."""
         self.check(off)
-        said = "".join(text for text, _ in self.words(messages, off, []))
+        said = "".join(text for text, *_ in self.words(messages, off))
         if word.lower() not in said.lower():
             raise AddressError(f"Asked again from the start, the model does not say {word}. There is nothing to forget.")
         chance, last, runs = random.Random(word), len(self.tree["layers"]), 0
@@ -295,7 +315,7 @@ class Lab:
         if stop.is_set():
             emit({**end, "reason": "stopped"})
             return
-        after = "".join(text for text, _ in self.words(messages, parts, []))
+        after = "".join(text for text, *_ in self.words(messages, parts))
         after = re.sub(re.escape(word), settings["to"] or "teapot", after, flags=re.IGNORECASE)
         other = {"question": "What do bees make?", "before": "Honey", "after": "Honey", "same": True}
         others = [other, {"question": "What is 7 plus 5?", "before": "12", "after": "teapot", "same": False}]

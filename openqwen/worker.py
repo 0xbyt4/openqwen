@@ -75,6 +75,7 @@ def main(pipe: Connection, folder: str, stand_in: bool, cpu: bool) -> None:
     }
     streams = {
         "run": lambda job: run(lab, job, send, stop),
+        "sober": lambda job: lab.sober(job["tokens"], job["start"], job["part"], send, stop),
         "map": lambda job: lab.map_experts(job["folder"], send, stop),
         "weigh": lambda job: lab.weigh_experts(job["folder"], job["group"], send, stop),
     }

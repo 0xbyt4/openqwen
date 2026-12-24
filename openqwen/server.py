@@ -363,16 +363,19 @@ def number(value: object, low: float, high: float, otherwise: float) -> float:
 
 
 def pushes(given: object) -> list[dict]:
-    """Differences between two texts that are added at a layer. The core checks the layer."""
+    """Differences between two texts that are added at a layer. The core checks the layer and the time."""
     good = isinstance(given, list) and len(given) <= 20 and all(isinstance(p, dict) for p in given)
     if not good or not all(type(p.get("layer")) is int for p in given):
         raise Refused("'push' must be a list of pushes with a layer and two texts.", 400)
+    if not all(p.get("when") is None or isinstance(p["when"], str) and len(p["when"]) < 40 for p in given):
+        raise Refused("The time of a push is a text such as think or 10-20.", 400)
     return [
         {
             "layer": p["layer"],
             "from": text_of(p, "from", 4000),
             "to": text_of(p, "to", 4000),
             "strength": float(number(p.get("strength"), -1000, 1000, 1)),
+            **({"when": p["when"]} if p.get("when") else {}),
         }
         for p in given
     ]
@@ -446,6 +449,15 @@ def gaze_job(body: dict, op: str) -> dict:
             raise Refused("'places' must be a list of up to 100 places.", 400)
         about["places"] = places
     return {**job, "op": op, "about": about}
+
+
+def sober_job(body: dict) -> dict:
+    """How much noise each layer takes before it no longer says the answer that begins at `start`."""
+    job = look_job({**body, "position": body.get("start")})
+    part = body.get("part", "")
+    if part not in ("", ".attn", ".mlp"):
+        raise Refused("'part' must be .attn, .mlp or nothing.", 400)
+    return {"op": "sober", "tokens": job["tokens"], "start": job["position"], "part": part}
 
 
 def find_job(body: dict) -> dict:
@@ -618,6 +630,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.stream(run_job(self.asked()))
             case ["api", "hunt"]:
                 self.stream(hunt_job(self.asked()))
+            case ["api", "sober"]:
+                self.stream(sober_job(self.asked()))
             case ["api", "experts", "map"]:
                 self.asked()
                 self.stream({"op": "map", "folder": str(app.map_folder())})

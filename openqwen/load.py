@@ -113,6 +113,12 @@ class Lab:
         with self.lock:
             return gaze.mattered(self, tokens, position, **rest)
 
+    def sober(self, tokens, start, part, emit, stop):
+        """How much noise each layer takes before an answer is lost. See sober.py."""
+        from openqwen import sober
+
+        sober.watch(self, tokens, start, part, emit, stop)
+
     def habits(self):
         from openqwen import habits
 
