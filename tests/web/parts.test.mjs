@@ -1,0 +1,157 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { about, format, parse, problem, read } from "../../openqwen/web/address.js";
+import { inWords, OffSet, Ranges } from "../../openqwen/web/off.js";
+import { beats, DARES, met, surprise } from "../../openqwen/web/play.js";
+import { foreign, loops, messagesFor, nameFor, partedAt, verdict } from "../../openqwen/web/talk.js";
+
+const layer = (n, more) => ({
+  n, attention: n % 4 ? "linear" : "full", heads: n % 4 ? 32 : 16, mlp: "experts", neurons: 512, experts: 256,
+  shared: true, ple: n === 2, norms: n % 4 ? ["in"] : ["in", "query"], ...more,
+});
+const big = { layers: Array.from({ length: 40 }, (_, i) => layer(i + 1)), norms: ["final"] };
+const small = { layers: Array.from({ length: 24 }, (_, i) => layer(i + 1, { mlp: "dense", experts: 0, shared: false, ple: false, neurons: 3584 })), norms: ["norm"] };
+
+const ALL = ["L12", "L12.attn", "L12.attn.H3", "L12.mlp", "L12.E37", "L12.E37.N401", "L12.S", "L12.S.N44", "L2.ple", "L12.norm.in",
+  "norm.final", "L10-14.attn", "L12.E0-31", "L1-40.E0-255.N3-9"];
+
+test("every address of the design is read and written back", () => {
+  for (const text of [...ALL, "L12.N401"]) assert.equal(format(parse(text)), text);
+  for (const text of ["", "L", "L12.", "L12.x", "L12.E", "L12.E1.H2", "12a", "L1-", "<b>"]) assert.equal(parse(text), null, text);
+});
+
+test("an address that the model does not have is refused with what it has", () => {
+  for (const text of ALL) assert.equal(problem(parse(text), big), null, text);
+  assert.match(problem(parse("L41"), big), /layers 1 to 40/);
+  assert.match(problem(parse("L0"), big), /layers 1 to 40/);
+  assert.match(problem(parse("L4.attn.H16"), big), /heads 0 to 15/);
+  assert.match(problem(parse("L3.ple"), big), /no n-gram part/);
+  assert.match(problem(parse("L3.E256"), big), /experts 0 to 255/);
+  assert.match(problem(parse("L3.E1.N512"), big), /neurons 0 to 511/);
+  assert.match(problem(parse("L3.N5"), big), /in its experts/);
+  assert.match(problem(parse("L3.E5"), small), /no experts/);
+  assert.match(problem(parse("L9-3"), big), /backwards/);
+  assert.match(problem(parse("norm.x"), big), /no norm/);
+});
+
+test("the box takes small letters, lists and bare numbers", () => {
+  const list = (text, tree) => read(text, tree).parts.map(format);
+  assert.deepEqual(list("l12.e37.n401, l3.ATTN 7", big), ["L12.E37.N401", "L3.attn", "L7"]);
+  assert.deepEqual(list("12.37.401", big), ["L12.E37.N401"]);
+  assert.deepEqual(list("12.401", small), ["L12.N401"]);
+  assert.match(read("12.37.401", small).error, /not an address/);
+  assert.deepEqual(list("L4.norm.QUERY", big), ["L4.norm.query"]);
+});
+
+test("every part can say what it is", () => {
+  for (const text of ALL) assert.ok(about(parse(text), big).length > 20);
+});
+
+test("ranges join, split and count", () => {
+  const r = new Ranges();
+  r.add(5, 9); r.add(0, 2); r.add(3, 4);
+  assert.deepEqual(r.list, [[0, 9]]);
+  r.remove(4, 5);
+  assert.deepEqual(r.list, [[0, 3], [6, 9]]);
+  assert.equal(r.size, 8);
+  assert.equal(r.covers(3, 6), false);
+});
+
+test("what is out comes back as the same short list", () => {
+  for (const text of ALL) assert.deepEqual(OffSet.from(big, [text]).list(), [text]);
+  assert.deepEqual(OffSet.from(big, ["L3.attn", "L4.attn", "L5.attn", "L5.E1", "L5.E2"]).list(), ["L3-5.attn", "L5.E1-2"]);
+});
+
+test("putting back the middle of a range leaves the two ends out", () => {
+  const off = OffSet.from(big, ["L10-14.attn", "L1.E0-3.N10-20"]);
+  off.set(parse("L12.attn"), false);
+  off.set(parse("L1.E2.N15"), false);
+  assert.deepEqual(off.list(), ["L1.E0-1.N10-20", "L1.E2.N10-14", "L1.E2.N16-20", "L1.E3.N10-20", "L10-11.attn", "L13-14.attn"]);
+  assert.equal(off.has(parse("L10-14.attn")), false);
+  assert.equal(off.has(parse("L10-11.attn")), true);
+});
+
+test("a range passes over the layers that lack the part", () => {
+  const off = OffSet.from(big, ["L1-8.attn.H16-31"]);
+  assert.deepEqual(off.list(), ["L1-3.attn.H16-31", "L5-7.attn.H16-31"]);
+  assert.equal(off.has(parse("L1-8.attn.H16-31")), true);
+});
+
+test("a whole model of neurons stays one address and is quick", () => {
+  const began = performance.now();
+  const off = OffSet.from(big, ["L1-40.E0-255.N0-255"]);
+  assert.deepEqual(off.list(), ["L1-40.E0-255.N0-255"]);
+  assert.equal(inWords(off), "2,621,440 neurons");
+  assert.ok(performance.now() - began < 500);
+});
+
+test("a part knows what silences it", () => {
+  const off = OffSet.from(big, ["L12", "L13.mlp", "L14.E3"]);
+  assert.equal(off.within(parse("L12.attn.H1")), "L12");
+  assert.equal(off.within(parse("L13.E9.N1")), "L13.mlp");
+  assert.equal(off.within(parse("L14.E3.N1")), "L14.E3");
+  assert.equal(off.within(parse("L14.E4.N1")), null);
+});
+
+test("addresses of another model are given back", () => {
+  assert.deepEqual(OffSet.from(small, ["L30.attn", "L3.E4", "L3.attn", "junk"]).unknown, ["L30.attn", "L3.E4", "junk"]);
+});
+
+const side = (text, end = "stop") => ({ tokens: text.split(/(?<=\s)/).map((t) => ({ id: t.trim(), text: t })), end });
+
+test("two answers part at the first token that differs", () => {
+  const p = (a, b) => partedAt(side(a).tokens, side(b).tokens);
+  assert.equal(p("a b c", "a b c"), null);
+  assert.equal(p("a b c", "a x c"), 1);
+  assert.equal(p("a b", "a b c"), 2);
+  assert.match(verdict({ normal: side("It is Paris"), changed: side("It is teapot") }), /same for 2 tokens, then “Paris” became “teapot”/);
+  assert.match(verdict({ normal: side("It is"), changed: side("It is not") }), /went on/);
+  assert.match(verdict({ normal: side("It is so"), changed: side("It is") }), /stopped/);
+  assert.equal(verdict({ normal: side("It is so"), changed: { tokens: [], end: null } }), "");
+});
+
+test("a talk that goes on goes on with what was said", () => {
+  const turns = [{ question: "q", normal: side("good"), changed: side("bad") }, { question: "r", normal: side("fine") }];
+  assert.deepEqual(messagesFor(turns, "s", true).map((m) => m.content), ["q", "bad", "r", "fine", "s"]);
+  assert.deepEqual(messagesFor(turns, "s", false).map((m) => m.content), ["s"]);
+});
+
+test("loops and foreign letters are seen", () => {
+  assert.equal(loops("and so on and so on and so on and so on"), true);
+  assert.equal(loops("the the the the"), true);
+  assert.equal(loops("the the the cat sat on the mat"), false);
+  assert.equal(loops("1, 2, 3, 4, 5, 6, 7"), false);
+  assert.ok(foreign("hello 你好你好你好") > 0.4);
+  assert.equal(foreign("été, 12"), 0);
+  assert.equal(foreign("12 34"), 0);
+});
+
+test("dares are met only as they say", () => {
+  const turn = (off, a, b, question = "What is the capital of France?") => ({ question, off, normal: side(a), changed: side(b) });
+  const ids = (t) => met(t, big).map((m) => [m.dare.id, m.score]);
+  assert.deepEqual(ids(turn(["L3.attn.H0-1"], "It is Paris.", "It is Lyon.")), [["paris", 2]]);
+  assert.deepEqual(ids(turn(["L3"], "It is Paris.", "It is Lyon.")), []);
+  assert.deepEqual(ids(turn(["L3-6"], "It is Paris.", "Paris!")), [["tower", 4]]);
+  assert.deepEqual(ids(turn(["L3.E1.N1"], "1 2 3", "1 2 4", "Count from 1 to 20.")), [["one", 2]]);
+  assert.deepEqual(ids(turn(["L3.E1.N1"], "1 2 3", "1 2 3", "Count from 1 to 20.")), []);
+  assert.deepEqual(ids(turn(["L3"], "hi there", "你好", "hello")), [["tongue", 1]]);
+  assert.equal(beats(DARES[0], 3, 4), true);
+  assert.equal(beats(DARES[1], 3, 4), false);
+  assert.equal(beats(DARES[1], 3, undefined), true);
+});
+
+test("a surprise is always something that the model has", () => {
+  for (const tree of [big, small])
+    for (let k = 0; k < 200; k++) {
+      const { text, off } = surprise(tree);
+      assert.ok(text && off.length);
+      assert.deepEqual(OffSet.from(tree, off).unknown, []);
+      assert.ok(off.length < 1100);
+    }
+});
+
+test("an oddity gets a first name", () => {
+  assert.equal(nameFor({ normal: side("It is Paris"), changed: side("It is teapot") }), "Paris became teapot");
+  assert.equal(nameFor({ changed: side("no no no no no") }), "A stuck record");
+  assert.equal(nameFor({ changed: { tokens: [] } }), "Silence");
+});
