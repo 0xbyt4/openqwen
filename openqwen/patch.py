@@ -15,7 +15,7 @@ from openqwen.run import BLOCK, RunError, Text, _prompt, _settings
 
 LONGEST = 512  # tokens: the states of every layer are held at once, on Qwen4 up to 1 GB
 WAYS = ("all", "question", "answer", "attn", "mlp")
-CHANGES_NOTHING = 0.01  # below this share of moved chances there is no damage to find
+CHANGES_NOTHING = 0.05  # moved chances, summed over the words of the answer: below this there is no damage to find
 
 
 class PatchError(RunError):
@@ -30,12 +30,15 @@ def damage(lab, messages, off, settings, emit, stop, ways=WAYS, layers=None, wor
 
     The words of the healthy answer are the yardstick: every run reads the question and these words, and its chances for the next word
     are compared with the healthy model's at each of them. `recovered` is 1 for the healthy chances and 0 for the broken model's.
+
+    `ways`: "all" words, the words of the "question", the places of the "answer" (from the question's end mark on), the output of "attn" or
+    "mlp" on all words, or one word by its number in the prompt. `ways="words"` tries each word alone.
     """
     with lab.lock:
         start = time.perf_counter()
         scan = Scan(lab, messages, off, settings, words, stop)
         layers = _layers(lab, layers)
-        ways = _ways(ways)
+        ways = list(range(len(scan.prompt))) if ways == "words" else _ways(ways, len(scan.prompt))
         if stop is not None and stop.is_set():
             emit({"event": "end", "reason": "stopped", "seconds": round(time.perf_counter() - start, 3)})
             return
@@ -45,8 +48,10 @@ def damage(lab, messages, off, settings, emit, stop, ways=WAYS, layers=None, wor
                 "ids": scan.prompt,
                 "healthy": scan.said["healthy"],
                 "broken": scan.said["broken"],
-                "moved": scan.far(scan.broken),
-                "words": [scan.word(t) for t in scan.answer],
+                "moved": scan.moved,
+                "words": [[scan.word(t), moved] for t, moved in zip(scan.answer, scan.moved_at)],
+                "asked": [scan.word(t) for t in scan.prompt],
+                "question_ends": scan.edge,
                 "layers": layers,
                 "ways": list(ways),
             }
@@ -70,7 +75,7 @@ def _sum_up(found, layers):
     """Two places in words of layers, None where the rows do not show one.
 
     `whole_from`: from here on every word's healthy state brings the healthy answer back in full: no damage is done later.
-    `too_late_from`: from here on healing the question's words brings back less than half: the damage has moved on.
+    `too_late_from`: from here on healing the question's words brings back less than a tenth: what they carried has been read already.
     """
 
     def first(holds):
@@ -82,7 +87,7 @@ def _sum_up(found, layers):
         return good
 
     whole = first(lambda n: found.get((n, "all"), {}).get("recovered", 0) > 0.999)
-    late = first(lambda n: found.get((n, "question"), {}).get("recovered", 1) < 0.5)
+    late = first(lambda n: found.get((n, "question"), {}).get("recovered", 1) < 0.1)
     return {"whole_from": whole, "too_late_from": None if whole is None or late is None else max(whole, late)}
 
 
@@ -113,9 +118,10 @@ class Scan:
         if not mx.isfinite(self.broken.sum()).item():
             raise PatchError("The numbers inside the broken model grew too large to count with. Switch something back on.")
         self.moved = self.far(self.broken)
-        if self.moved < CHANGES_NOTHING:
+        self.moved_at = (mx.abs(self.broken - self.healthy).sum(axis=-1) / 2).tolist()
+        if sum(self.moved_at) < CHANGES_NOTHING:
             raise PatchError(
-                f"What is switched off moves only {self.moved:.1%} of the chances in this answer, so there is no damage to find. "
+                f"What is switched off moves at most {max(self.moved_at):.1%} of the chances of a word here: no damage to find. "
                 "Ask something that it breaks, or switch off more."
             )
 
@@ -394,10 +400,10 @@ def _layers(lab, layers):
     return sorted(set(layers))
 
 
-def _ways(ways):
-    unknown = [w for w in ways if w not in WAYS]
-    if unknown or not ways:
-        raise PatchError(f"What is given back is one of {', '.join(WAYS)}.")
+def _ways(ways, words=0):
+    known = [w for w in ways if w in WAYS or type(w) is int and 0 <= w < words]
+    if len(known) < len(ways) or not ways:
+        raise PatchError(f"What is given back is one of {', '.join(WAYS)}, or the number of a word.")
     return tuple(ways)
 
 
