@@ -305,5 +305,13 @@ class AddressTest(unittest.TestCase):
         self.assertEqual(parse("L12.E37.N401").where, "L12.E37.N401")
 
 
+class Said(unittest.TestCase):
+    def test_a_number_is_said_in_full(self):
+        from openqwen.address import parse
+
+        for text in ("L12.mlp*1.2345678", "L12.mlp*0.00001", "L12.N401=123456.75", "L12.N401=-8"):
+            self.assertEqual(str(parse(text)), text)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -11,8 +11,12 @@ import threading
 import time
 import zlib
 from collections.abc import Callable, Iterator
+from functools import cache
 from itertools import chain
 
+import numpy as np
+
+from openqwen import atlas
 from openqwen.address import NEURONS, AddressError, parse
 
 MODELS = [
@@ -217,7 +221,7 @@ class Lab:
     def _events(self, messages: list[dict], off: list[str], settings: dict, stop: threading.Event) -> Iterator[dict]:
         pushed = [f"push {p['layer']} {p['to']}" for p in settings.get("push", [])]
         self.check(off)
-        prompt = [number(w) for m in messages for w in m["content"].split()]
+        prompt = [number(w) for m in messages for w in re.findall(r"\S+\s*", m["content"])]
         yield {"event": "start", "prompt_tokens": len(prompt), "ids": prompt}
         began, count, reason = time.monotonic(), 0, "stop"
         thought = [(w + " ", 0.8) for w in ("The", "question", "is", "short.", "I", "look", "it", "up", "in", "my", "list.")]
@@ -230,11 +234,12 @@ class Lab:
             time.sleep(PAUSE)
             rest = random.Random(zlib.crc32(text.encode()) + count).sample(WORDS, 4)
             top = [[text, p]] + [[" " + w, (1 - p) * share] for w, share in zip(rest, (0.4, 0.2, 0.1, 0.05), strict=True)]
-            yield {"event": "token", "i": count, "id": number(text), "text": text, "thinking": thinking, "p": p, "top": top}
+            called = {"calls": drawn(count, "prose", [text])[0].ravel().tolist()} if settings.get("calls") else {}
+            yield {"event": "token", "i": count, "id": number(text), "text": text, "thinking": thinking, "p": p, "top": top, **called}
             count += 1
         yield {"event": "end", "reason": reason, "seconds": time.monotonic() - began, "tokens": count}
 
-    def look(self, tokens: list[int], position: int, off: list[str]) -> dict:
+    def look(self, tokens: list[int], position: int, off: list[str], push: list[dict]) -> dict:
         self.check(off)
         count, rows = len(self.tree["layers"]), []
         said = NAMES.get(tokens[position], "?")
@@ -250,7 +255,7 @@ class Lab:
             )
         return {"token": said, "layers": rows}
 
-    def find(self, kind: str, off: list[str], limit: int, **about: object) -> dict:
+    def find(self, kind: str, off: list[str], push: list[dict], limit: int, **about: object) -> dict:
         self.check(off)
         chance = random.Random(repr((kind, sorted(about.items()))))
         text = " ".join(about["words"]) if kind == "words" else str(about["text"])
@@ -297,6 +302,77 @@ class Lab:
         found = {"set": parts, "after": after, "ended": True, "checked": 12, "needed": True, "others": others}
         emit({**end, "reason": "found", **found, "plain": {"places": 300, "flips": 4, "moved": 0.01}, "also": []})
 
+    def gaze(self, tokens: list[int], position: int, off: list[str], layer: int | None, head: int | None, texts: bool, **_: object) -> dict:
+        self.check(off)
+        linear = layer is not None and self.tree["layers"][layer - 1]["attention"] == "linear"
+        chance = random.Random(repr((tokens[position], layer, head)))
+        looked = [chance.random() ** 9 * (-1 if linear and chance.random() < 0.3 else 1) for _ in range(position)]
+        looked[0] += 0.4 * sum(map(abs, looked))
+        whole = sum(map(abs, looked))
+        words = [NAMES.get(t, "?") for t in tokens]
+        full = sum(row["attention"] == "full" for row in self.tree["layers"])
+        answer = {"at": position - 1, "said": words[position], "layer": layer, "head": head, "check": 0.0}
+        answer |= {"looked": [x / whole for x in looked], "fetched": [chance.random() ** 6 for _ in looked], "note": "Drawn by lot: this is a stand-in."}
+        if texts:
+            answer |= {"texts": words, "kinds": "f" + "".join("w" if re.search(r"\w", w) else "m" for w in words[1:])}
+        if layer is None:
+            return answer | {"kind": "all", "full": full, "linear": len(self.tree["layers"]) - full}
+        count = self.tree["layers"][layer - 1]["heads"]
+        heads = [{"head": h, "top": chance.randrange(position), "share": chance.random(), "part": 1 / count} for h in range(count)]
+        gone = [[position // 3, position // 2]] if position > 60 and not linear else []
+        for p in range(*(gone[0] if gone else (0, 0))):
+            answer["looked"][p] = answer["fetched"][p] = 0.0
+        heads = [row | {"off": f"L{layer}.attn.H{row['head']}" in off} for row in heads]
+        return answer | {"kind": "linear" if linear else "full", "left_out": gone, "heads": heads, "sum": 0.1}
+
+    def mattered(self, tokens: list[int], position: int, off: list[str], places: list[int] | None = None, **about: object) -> dict:
+        self.check(off)
+        chance = random.Random(tokens[position])
+        places = places or chance.sample(range(position), min(12, position))
+        rows = [{"place": p, "p": chance.random() * 0.8, "moved": chance.random() ** 3, "lot": k > 8} for k, p in enumerate(places)]
+        about = {key: about.get(key) for key in ("layer", "head")}
+        return about | {"p": 0.8, "rows": rows, "places": position, "without": 0.5, "note": "Drawn by lot: this is a stand-in."}
+
+    def habits(self) -> dict:
+        chance, names = random.Random(5), ["first", "itself", "before", "back 2", "after", "same", "marks"]
+        rows = [chance.choice(self.tree["layers"]) for _ in range(24)]
+        found = [
+            {"layer": row["n"], "head": chance.randrange(row["heads"]), "habit": names[k % 7], "share": 0.95 - k / 50, "low": 0.4, "high": 1.0, "even": 0.02}
+            for k, row in enumerate(rows)
+        ]
+        return {"heads": found, "asked": sum(row["heads"] for row in self.tree["layers"]), "texts": 3, "drawn": 2, "note": "Drawn by lot: this is a stand-in."}
+
+    def map_experts(self, folder: str, emit: Callable, stop: threading.Event) -> None:
+        """A map drawn by lot, in which some experts like one kind of text or word."""
+        if not self.tree["layers"][0]["experts"]:
+            raise atlas.AtlasError("This model has no experts, so there is no map of them.")
+        left, of = atlas.missing(folder), len(atlas.TEXTS)
+        done = of - len(left)
+        for text in left:
+            if stop.is_set():
+                break
+            time.sleep(PAUSE)
+            words = re.findall(r"\s*(?:[\u4e00-\u9fff]|[^\W\u4e00-\u9fff]+|[^\w\s])", text.body)
+            weights = np.tile(np.linspace(0.3, 0.05, 8), (len(words), 40, 1))
+            atlas.keep(folder, text, words, range(1, 41), 256, drawn(len(text.key + text.body), text.kind, words), weights)
+            done += 1
+            emit({"event": "progress", "read": done, "of": of})
+        emit({"event": "end", "reason": "stop" if done == of else "stopped", "read": done, "of": of})
+
+    def weigh_experts(self, folder: str, group: str, emit: Callable, stop: threading.Event) -> None:
+        """By the stand-in's own rule a text becomes harder with the share of its calls that is gone."""
+        found = atlas.Map(folder)
+
+        def loss(text: atlas.Text, off: list[str]) -> np.ndarray:
+            time.sleep(PAUSE / 4)
+            gone = np.isin(found.flat[found.texts.index(text)], [found.index(a.removesuffix(".route")) for a in off])
+            return 2 + 4 * gone.mean(axis=(1, 2))[:-1]
+
+        result = found.weigh(group, loss, emit, stop)
+        if result is not None:
+            emit({"event": "weighed", "result": result})
+        emit({"event": "end", "reason": "stopped" if result is None else "stop"})
+
     def neuron(self, address: str) -> dict:
         self.check([address])
         chance = random.Random(address)
@@ -304,6 +380,26 @@ class Lab:
         up = [[" " + w, 0.9 - 0.1 * k] for k, w in enumerate(words[:5])]
         down = [[" " + w, -0.9 + 0.1 * k] for k, w in enumerate(words[5:])]
         return {"address": address, "up": up, "down": down, "note": "Drawn by lot: this is a stand-in."}
+
+
+@cache
+def likings() -> tuple[np.ndarray, np.ndarray]:
+    """How much each of the stand-in's experts is asked for, and the one kind of text or word that it likes (-1: none)."""
+    luck = np.random.default_rng(1)
+    kinds = len(atlas.KINDS) + 2
+    return luck.normal(0, 1.3, (40, 256)), np.where(luck.random((40, 256)) < 0.12, luck.integers(0, kinds, (40, 256)), -1)
+
+
+def drawn(seed: int, kind: str, words: list[str]) -> np.ndarray:
+    """Eight experts for each word in each layer, by lot."""
+    asked, likes = likings()
+    luck = np.random.default_rng(seed)
+    found = []
+    for word in words:
+        mine = (likes == atlas.KINDS.index(kind)) | (likes == 10) & any(c.isdigit() for c in word)
+        mine |= (likes == 11) & (not any(c.isalnum() for c in word))
+        found.append(np.argpartition(-(asked + 3.5 * mine + luck.gumbel(size=(40, 256))), 8, axis=1)[:, :8])
+    return np.array(found)
 
 
 NAMES: dict[int, str] = {}

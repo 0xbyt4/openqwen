@@ -13,7 +13,7 @@ import numpy as np
 
 from openqwen import anatomy, lens, neurons, pushes, scan
 from openqwen.address import AddressError
-from openqwen.inside import WORD, Inside, as_message
+from openqwen.inside import WORD, Inside, ReadError, as_message
 from openqwen.points import Points
 from openqwen.switches import Switches
 from openqwen.weigh import silence
@@ -73,6 +73,20 @@ class Lens(unittest.TestCase):
                     last = f"L{ins.layers}.out"
                     logits = ins.forward(tiny.TOKENS, (last, lambda n, v, a: kept.append(v)), logits=True)
                     self.assertTrue(tiny.same(ins.readout.logits(kept[0])[0], logits))
+
+    def test_a_layer_that_is_off_added_nothing(self):
+        for name, model in models():
+            with self.subTest(name):
+                rows = lens.look(inside(model), tiny.TOKENS, 9, ["L2"])["layers"]
+                self.assertEqual((rows[1]["attn"], rows[1]["mlp"]), (0.0, 0.0))
+                self.assertGreater(min(rows[2]["attn"], rows[2]["mlp"]), 0)
+
+    def test_numbers_that_grow_too_large_are_told(self):
+        off = ["L1-4*1000000"] * 7
+        ins = inside(tiny.qwen4())
+        for read in (lambda: lens.look(ins, tiny.TOKENS, 9, off), lambda: neurons.find(ins, "text", off=off, text=TEXT)):
+            with self.assertRaisesRegex(ReadError, "too large"):
+                read()
 
     def test_look_and_decisions_agree_with_the_scores(self):
         for name, model in models():

@@ -12,11 +12,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-from openqwen import memory, worker
+from openqwen import atlas, memory, places, worker
 from openqwen.store import KINDS, NAME_LIMIT, Store
 
 WEB = Path(__file__).parent / "web"
 BODY_LIMIT = 8_000_000
+READS = ("neuron", "look", "gaze", "mattered", "habits")  # jobs that the page sends by itself while the person looks around
 TYPES = {".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml"}
 SAFE = {
     "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
@@ -49,18 +50,20 @@ class Folder:
 
 
 def scan(roots: list[Path]) -> list[Folder]:
-    """The model folders: a root itself, or a folder straight below one. A link that leads out of its root is left out."""
+    """The model folders in the places that `places.folders` knows. A link that leads out of its root is left out."""
     found: dict[Path, Folder] = {}
     for root in roots:
         root = root.expanduser().resolve()
         if not root.is_dir():
             continue
-        for path in [root, *sorted(p for p in root.iterdir() if p.is_dir())]:
+        for path in places.folders(root):
             real = path.resolve()
-            if not real.is_relative_to(root) or real in found or not (real / "config.json").is_file():
+            if not real.is_relative_to(root) or real in found:
                 continue
-            if any(real.glob("*.safetensors")):
+            if (real / "config.json").is_file() and any(real.glob("*.safetensors")):
                 found[real] = describe(real)
+            elif any(real.glob("*.gguf")):
+                found[real] = Folder(real, places.name(real), "gguf", 0, 0, places.GGUF)
     return sorted(found.values(), key=lambda f: f.problem is not None)  # the ones that can be opened come first
 
 
@@ -80,9 +83,13 @@ def describe(folder: Path) -> Folder:
         config = json.loads((folder / "config.json").read_text("utf-8"))
         kind = str(config.get("model_type", "unknown"))
         size = sum(p.stat().st_size for p in folder.glob("*.safetensors"))
-        return Folder(folder, folder.name, kind, memory.need(folder), size, unfit(folder))
+        problem = unfit(folder)
+        return Folder(folder, places.name(folder), kind, 0 if problem else memory.need(folder), size, problem)
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
-        return Folder(folder, folder.name, "unknown", 0, 0, f"Its files cannot be read: {error}")
+        return Folder(folder, places.name(folder), "unknown", 0, 0, f"Its files cannot be read: {error}")
+
+
+ENDED = "The process that held the model ended. The memory may have run out."
 
 
 @dataclass
@@ -121,7 +128,7 @@ class Model:
                     if pipe is self.pipe and self.state == "loading":
                         self.tree = reply["tree"]
                 reply = pipe.recv()
-        except (EOFError, OSError):
+        except (EOFError, OSError, TypeError):
             reply = {"error": "The process that loads the model ended before it was done. The memory may have run out."}
         with self.lock:
             if pipe is not self.pipe or self.state != "loading":
@@ -135,35 +142,51 @@ class Model:
     def unload(self) -> None:
         """End the process. Its memory goes back at once, whatever it was doing."""
         with self.lock:
-            process, self.process = self.process, None
-            self.state, self.folder, self.tree, self.message = "empty", None, None, ""
-            if process is None:
-                return
-            process.terminate()
-            process.join(5)
-            if process.is_alive():
-                process.kill()
+            process = self.process
+            if process is not None:
+                process.terminate()
                 process.join(5)
-            self.pipe.close()
+                if process.is_alive():
+                    process.kill()
+                    process.join(5)
+                if process.is_alive():  # it is not forgotten: another model beside it could fill the memory of the machine
+                    raise Refused("The process that holds the model does not end yet. Its memory is still taken. Try again soon.")
+                self.pipe.close()
+            self.process = None
+            self.state, self.folder, self.tree, self.message = "empty", None, None, ""
 
     def stop(self) -> None:
         with self.lock:
             if self.state == "running":
                 self.pipe.send({"op": "stop"})
 
+    def notice(self) -> None:
+        """A process that ended while nobody asked it anything holds no model any more."""
+        with self.lock:
+            if self.state == "ready" and self.process is not None and not self.process.is_alive():
+                self.unload()
+                self.message = ENDED
+
     def ask(self, job: dict) -> Iterator[dict | None]:
         """Send one job and give its messages as they come; None about once a second while there is nothing to tell."""
         with self.lock:
-            # The page asks what a neuron does by itself, while the person looks around. Their question must not be refused for it.
-            self.lock.wait_for(lambda: self.state != "running" or self.job not in ("neuron", "look"), timeout=60)
+            # A question must not be refused for what is over soon: a look, a search, an answer that nobody listens to any more.
+            self.lock.wait_for(lambda: self.state != "running" or self.job in ("run", "hunt", ""), timeout=60)
+            self.notice()
             if self.state == "loading":
                 raise Refused("The model is still loading.")
             if self.state == "running":
                 raise Refused("The model is still at work. Stop it first.")
             if self.state == "empty":
-                raise Refused("No model is loaded.")
-            self.state, self.job, pipe = "running", job["op"], self.pipe
-            pipe.send(job)
+                raise Refused(self.message or "No model is loaded.")
+            pipe = self.pipe
+            try:
+                pipe.send(job)
+            except OSError:
+                self.unload()
+                self.message = ENDED
+                raise Refused(ENDED) from None
+            self.state, self.job = "running", job["op"]
         messages = self._messages(pipe)
         next(messages)  # from here on, closing it frees the model, even when nobody ever reads a message
         return messages
@@ -179,15 +202,18 @@ class Model:
                 message = pipe.recv()
                 over = bool(message.get("done"))
                 yield message
-        except (EOFError, OSError):
+        except (EOFError, OSError, TypeError):  # TypeError: the pipe was closed by an unload while it was read
             over = True
             with self.lock:
                 if pipe is self.pipe and self.process is not None:
                     self.unload()
-                    self.message = "The process that held the model ended. The memory may have run out."
+                    self.message = ENDED
             yield {"done": True, "error": self.message or "The model was unloaded."}
         finally:
             if not over:  # nobody listens any more: stop, and read what is still on its way
+                with self.lock:
+                    if pipe is self.pipe:
+                        self.job = "left"
                 threading.Thread(target=self._drain, args=(pipe,), daemon=True).start()
             else:
                 self._free(pipe)
@@ -222,6 +248,8 @@ class App:
         self.roots, self.stand_in = roots, stand_in
         self.store = Store(data)
         self.model = Model(stand_in=stand_in, cpu=cpu)
+        self.map: atlas.Map | None = None
+        self.map_lock = threading.Lock()
 
     def folders(self) -> list[Folder]:
         if self.stand_in:
@@ -230,8 +258,14 @@ class App:
             return [Folder(Path(m["folder"]), m["name"], m["type"], 0, 0) for m in fake.MODELS]
         return scan(self.roots)
 
+    def held(self) -> int:
+        """What the loaded model gives back when another one takes its place."""
+        now = self.model.folder
+        return max(0, now.need - int(memory.WORK)) if now else 0
+
     def models(self) -> dict:
-        free = memory.available()
+        available = memory.available()
+        free = available + self.held()
         found, holders = self.folders(), None
         rows = []
         for f in found:
@@ -250,10 +284,11 @@ class App:
                     "problem": problem,
                 }
             )
-        return {"models": rows, "available": free, "roots": [str(r) for r in self.roots], "stand_in": self.stand_in}
+        return {"models": rows, "available": available, "roots": [str(r) for r in self.roots], "stand_in": self.stand_in}
 
     def state(self) -> dict:
         model = self.model
+        model.notice()
         with model.lock:
             folder = model.folder
             return {
@@ -264,21 +299,47 @@ class App:
                 "stand_in": self.stand_in,
             }
 
+    def map_folder(self) -> Path:
+        folder = self.model.folder
+        if folder is None:
+            raise Refused("No model is loaded.")
+        return atlas.folder_of(self.store.folder, folder.path)
+
+    def experts(self) -> atlas.Map:
+        """The map of the loaded model. It is counted here, so it can be asked while the model answers."""
+        folder = self.map_folder()
+        with self.map_lock:
+            if self.map is None or self.map.folder != folder:
+                self.map = atlas.Map(folder)
+            return self.map
+
+    def experts_overview(self) -> dict:
+        left, of = len(atlas.missing(self.map_folder())), len(atlas.TEXTS)
+        if left:
+            return {"made": False, "read": of - left, "of": of}
+        found = self.experts()
+        with self.map_lock:  # two pages at once must not count the groups twice
+            return {"made": True, "read": of, "of": of, **found.overview()}
+
     def load(self, wanted: str) -> dict:
         folder = next((f for f in self.folders() if str(f.path) == wanted), None)
         if folder is None:
             raise Refused("That folder is not one of the models under the configured folders.", 403)
         if folder.problem:
             raise Refused(folder.problem)
+        with self.model.lock:  # two pages that load at the same moment: the second one finds the first one loading
+            self.replace(folder)
+        return self.state()
+
+    def replace(self, folder: Folder) -> None:
         if self.model.state in ("loading", "running"):
             raise Refused("The model is busy. Stop it first.")
-        if self.model.process is not None:
-            self.model.unload()  # its memory counts as free for the next one
-        free = memory.available()
-        if folder.need > free:
-            raise Refused(memory.refusal(folder.need, free, memory.biggest()) or "It does not fit in the free memory.")
+        for held in (self.held(), 0):  # first with the loaded model still there: it must not go for one that cannot come
+            free = memory.available() + held
+            if folder.need > free:
+                raise Refused(memory.refusal(folder.need, free, memory.biggest()) or "It does not fit in the free memory.")
+            self.model.unload()
         self.model.load(folder)
-        return self.state()
 
 
 def text_of(body: dict, key: str, limit: int = 100_000) -> str:
@@ -352,6 +413,7 @@ def run_job(body: dict) -> dict:
         "temperature": float(number(given.get("temperature"), 0, 2, 0)),
         "seed": int(number(given.get("seed"), 0, 2**31 - 1, 0)),
         "thinking": given.get("thinking") is True,
+        "calls": given.get("calls") is True,
         "push": pushes(given.get("push", [])),
     }
     compare = body.get("compare") is True
@@ -364,12 +426,32 @@ def look_job(body: dict) -> dict:
         raise Refused("'tokens' must be a list of token numbers.", 400)
     if type(position) is not int or not 0 < position < len(tokens):
         raise Refused("'position' must be a place after the first token.", 400)
-    return {"op": "look", "tokens": tokens, "position": position, "off": addresses(body)}
+    return {"op": "look", "tokens": tokens, "position": position, "off": addresses(body), "push": pushes(body.get("push", []))}
+
+
+def gaze_job(body: dict, op: str) -> dict:
+    """What a head, a layer or all layers looked back at ("gaze"), and what their words did to the said word ("mattered")."""
+    job = look_job(body)
+    about: dict = {"off": job.pop("off"), "push": pushes(body.get("push", []))}
+    for key in ("start", "layer", "head"):
+        value = body.get(key)
+        if value is not None and (type(value) is not int or value < 0):
+            raise Refused(f"'{key}' must be a whole number.", 400)
+        about[key] = value
+    if op == "gaze":
+        about["texts"] = body.get("texts") is True
+    elif body.get("places") is not None:
+        places = body["places"]
+        if not isinstance(places, list) or not 0 < len(places) <= 100 or not all(type(p) is int and p >= 0 for p in places):
+            raise Refused("'places' must be a list of up to 100 places.", 400)
+        about["places"] = places
+    return {**job, "op": op, "about": about}
 
 
 def find_job(body: dict) -> dict:
     kind = body.get("kind")
-    about: dict = {"off": addresses(body), "limit": int(number(body.get("limit"), 1, 500, 60))}
+    limit = int(number(body.get("limit"), 1, 500, 60))
+    about: dict = {"off": addresses(body), "push": pushes(body.get("push", [])), "limit": limit}
     if kind == "text":
         about["text"] = text_of(body, "text")
     elif kind == "difference":
@@ -413,6 +495,9 @@ class Handler(BaseHTTPRequestHandler):
         except Refused as error:
             self.close_connection = True  # a body that was not read must not be taken for the next request
             self.reply({"error": str(error)}, error.status)
+        except atlas.AtlasError as error:
+            self.close_connection = True
+            self.reply({"error": str(error)}, 404)
         except (BrokenPipeError, ConnectionResetError):
             self.close_connection = True
         except Exception as error:
@@ -452,6 +537,13 @@ class Handler(BaseHTTPRequestHandler):
             raise Refused("The body must be a JSON object.", 400)
         return body
 
+    def asked(self) -> dict:
+        """The fields of a question to the model. A page names the model that it shows: another page may have opened a different one."""
+        body, now = self.fields(), self.app.model.folder
+        if now and body.get("folder", str(now.path)) != str(now.path):
+            raise Refused(f"{now.name} is open now: another page opened it. Ask again.")
+        return body
+
     def head(self, status: int, kind: str, length: int | None) -> None:
         self.started = True
         self.send_response(status)
@@ -483,6 +575,10 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(app.model.tree)
             case ["api", "neuron", address] if len(address) < 200:
                 self.reply(app.model.answer({"op": "neuron", "address": address}))
+            case ["api", "experts"]:
+                self.reply(app.experts_overview())
+            case ["api", "experts", address] if len(address) < 200:
+                self.reply(app.experts().face(address))
             case ["api", kind] if kind in KINDS:
                 self.reply({"items": app.store.all(kind)})
             case ["api", kind, name] if kind in KINDS:
@@ -519,13 +615,26 @@ class Handler(BaseHTTPRequestHandler):
                 app.model.stop()
                 self.reply(app.state())
             case ["api", "run"]:
-                self.stream(run_job(self.fields()))
+                self.stream(run_job(self.asked()))
             case ["api", "hunt"]:
-                self.stream(hunt_job(self.fields()))
+                self.stream(hunt_job(self.asked()))
+            case ["api", "experts", "map"]:
+                self.asked()
+                self.stream({"op": "map", "folder": str(app.map_folder())})
+            case ["api", "experts", "weigh"]:
+                group = text_of(self.asked(), "group", 40)
+                self.stream({"op": "weigh", "folder": str(app.map_folder()), "group": group})
             case ["api", "look"]:
-                self.reply(app.model.answer(look_job(self.fields())))
+                self.reply(app.model.answer(look_job(self.asked())))
+            case ["api", "gaze"]:
+                self.reply(app.model.answer(gaze_job(self.asked(), "gaze")))
+            case ["api", "mattered"]:
+                self.reply(app.model.answer(gaze_job(self.asked(), "mattered")))
+            case ["api", "habits"]:
+                self.body()
+                self.reply(app.model.answer({"op": "habits"}))
             case ["api", "find"]:
-                self.reply(app.model.answer(find_job(self.fields())))
+                self.reply(app.model.answer(find_job(self.asked())))
             case _:
                 raise Refused("No such call.", 404)
 
@@ -573,6 +682,7 @@ def event_line(event: dict) -> str:
 class Server(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
+    request_queue_size = 64  # the standard 5 turns away a page and its files when they come at once
 
     def handle_error(self, request: object, client_address: object) -> None:
         """A browser that goes away in the middle is no fault. Anything else is shown."""

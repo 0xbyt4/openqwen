@@ -108,23 +108,36 @@ def trust(inside):
     print("  ", *[f"{n}: {v:.2f}" for n, v in neurons.trust(inside).items()])
 
 
-def weight(inside):
+def weight(inside, each=8):
     from openqwen import neurons
+    from openqwen.inside import as_message
+    from openqwen.scan import Scan
+    from openqwen.weigh import weigh
 
-    beats = count = 0
-    ratios = []
-    for text in TEXTS:
-        for row in neurons.find(inside, "text", text=text, limit=4)["neurons"]:
+    beats, chance, anyone, own = [], [], [], []
+    for number, text in enumerate(TEXTS):
+        for row in neurons.find(inside, "text", text=text, limit=each)["neurons"]:
             told = neurons.weigh(inside, row["address"], text=text)
             rivals = [r["change"] for r in told["rivals"]]
+            own.append(told["change"])
             print(f"  {row['address']:16} {row['token']!r:14} lift {row['lift']:6} change {told['change']:.1e} "
                   f"beats {told['beats']} of {len(rivals)}, places that flip {told['flips']}")
             if len(rivals) >= 4:
-                beats, count = beats + told["beats"], count + len(rivals)
-                ratios.append(told["change"] / max(np.median(rivals), 1e-9))
-    if count:
-        print(f"weight: found neurons change more than {beats} of {count} others of the same strength ({beats / count:.0%}); "
-              f"median {np.median(ratios):.1f} times the others' median. 50% and 1.0 would be no better than chance")
+                beats.append((told["beats"], len(rivals), told["change"] / max(np.median(rivals), 1e-9)))
+        # the same question for neurons drawn from all that ran: first against their equals, then as a plain size
+        read = as_message(inside, text)
+        ran = [(g, n) for g, d in Scan(inside, read).deeds.items() for n in np.flatnonzero(d.square > 0)]
+        for i in np.random.default_rng(number).choice(len(ran), each, replace=False):
+            told = weigh(inside, *ran[i], read)
+            anyone.append(told["change"])
+            rivals = [r["change"] for r in told["rivals"]]
+            if len(rivals) >= 4:
+                chance.append((told["beats"], len(rivals), told["change"] / max(np.median(rivals), 1e-9)))
+    for name, rows, sizes in (("found", beats, own), ("drawn by lot", chance, anyone)):
+        won, of = sum(r[0] for r in rows), max(1, sum(r[1] for r in rows))
+        times = np.median([r[2] for r in rows]) if rows else float("nan")
+        print(f"weight: {len(sizes)} neurons {name}: median change {np.median(sizes):.1e}; {len(rows)} of them have equals, "
+              f"change more than {won} of {of} ({won / of:.0%}), {times:.1f} times the equals' median")
 
 
 def words(inside):

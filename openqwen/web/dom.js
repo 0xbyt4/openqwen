@@ -31,21 +31,26 @@ export function toast(text, action) {
   gone = setTimeout(() => (box.hidden = true), action ? 9000 : 5000);
 }
 
+const AWAY = "The server does not answer. Is openqwen still running?";
+
 export async function call(method, path, body) {
   let reply;
   try {
     reply = await fetch(path, { method, ...(body === undefined ? {} : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }) });
   } catch {
-    throw new Error("The server does not answer. Is openqwen still running?");
+    throw new Error(AWAY);
   }
   const data = await reply.json();
   if (!reply.ok) throw new Error(data.error ?? `The server answered ${reply.status}.`);
   return data;
 }
 
-/** The events of one run or hunt, as they come. */
+/** The events of one run, or of other work that takes long, as they come. */
 export async function* events(body, signal, path = "/api/run") {
-  const reply = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal });
+  let reply;
+  try {
+    reply = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal });
+  } catch { throw new Error(signal.aborted ? "Stopped." : AWAY); }
   if (!reply.ok) throw new Error((await reply.json()).error);
   const reader = reply.body.pipeThrough(new TextDecoderStream()).getReader();
   let rest = "";

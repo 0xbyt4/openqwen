@@ -71,6 +71,20 @@ class RunTest(unittest.TestCase):
         self.assertEqual(changed, greedy(model, PROMPT, 12))
         self.assertNotEqual(changed, self.said(self.run_()))
 
+    def test_the_called_experts_come_with_each_word_and_change_nothing(self):
+        """They are the ones of the newest word that was read, also when some are closed to the router."""
+        plain = self.run_(["L2.E1.route"])
+        rows = {}
+        names = [name for name in self.lab.points.names if name.endswith(".experts")]
+        with self.lab.points.listening((names, lambda n, v, a: rows.setdefault(n, []).append(a["experts"][0, -1].tolist()))):
+            watched = self.run_(["L2.E1.route"], calls=True)
+        told = [e.pop("calls") for e in watched if e["event"] == "token"]
+        self.assertEqual(told, [[e for n in names for e in rows[n][i]] for i in range(12)])
+        self.assertNotIn(1, [e for row in told for e in row[3:6]])
+        self.assertEqual(watched[:-1], plain[:-1])
+        dense = self.run_(lab=self.lab_of(tiny.qwen35()), calls=True)
+        self.assertNotIn("calls", dense[1])
+
     def test_a_token_event(self):
         events = self.run_(max_tokens=2)
         first = events[1]
@@ -172,6 +186,16 @@ class RunTest(unittest.TestCase):
             model._position_ids = model._rope_deltas = None
             ids.append(mx.argmax(model(mx.array([ids]), cache=model.make_cache()).logits[0, -1]).item())
         self.assertEqual(pushed, ids[len(PROMPT) :])
+
+    def test_a_look_sees_the_pushed_model(self):
+        """What the last layer says at a word is what the answer said there, with switches and pushes at work."""
+        push = [{"layer": 2, "from": "w5 w6 w7", "to": "w50 w60", "strength": 2}]
+        events = self.run_(["L4.mlp"], push=push)
+        ids = PROMPT + self.said(events)
+        for i, word in enumerate(e for e in events if e["event"] == "token"):
+            last = self.lab.look(ids, len(PROMPT) + i, ["L4.mlp"], push)["layers"][-1]
+            self.assertEqual(last["rank_of_token"], 0)
+            self.assertAlmostEqual(last["p_of_token"], word["p"], places=4)
 
     def test_letters_of_several_tokens_come_whole(self):
         class Bytes:
