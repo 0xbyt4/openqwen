@@ -163,7 +163,7 @@ neurons of its own strength. So a find is strong and special to the text; it is 
 **What a head looked at** (`gaze.py`). The person clicks a word; the model stood at the word before it and looked back from there. The library's
 fast attention does not hand out its weights. So the untouched model reads the text once more, the page's numbers are worked out beside it from
 the same keys and values, and they are checked each time: weights times values must give the head's own output. The page shows the largest miss.
-In 16 bits it is about 1 to 2%, in 32 bits below 0.01%.
+In the model's 16 bits it is up to 2.4% for the worst head of the small model (median 0.3%), on tiny models in 32 bits below 0.01%.
 
 - *Full attention*: the weights of the softmax. Qwen4's index leaves words out once a text is longer than its budget (2,048 tokens); the
   library's own index says which, for each layer. They have the weight 0 and stand faint in the talk.
@@ -180,8 +180,9 @@ Three measures, each with its line on the page. None of them is another one:
 | Fetched | the length, in the hidden state, of what was carried over from the word | a direction: it does not say what for |
 | Mattered | the word is hidden and the chance of the said word measured again. Hidden from one head or one layer, for this one step; for all layers it is taken out of the text | the whole truth: words that can stand in for each other each seem to matter little |
 
-`mattered` tries the 16 words that fetched most, and four drawn by lot, whose effect is the size below which a number says nothing. It stops after
-8 seconds and says how many it tried.
+`mattered` tries the 16 words that fetched most (for all layers: that were looked at most, and no signs of the chat), and up to four drawn by lot: what
+those move is the size below which a number says nothing. It takes about 8 seconds and tries fewer words when the model is slow; the page says how
+many. The last product is made in 32 bits, so the chance can differ a little from the one in the talk.
 
 **Heads with a habit** (`habits.py`). Eleven rules, each names the words that a head would look at if it followed the rule. A head has the habit when
 at least 40% of its look falls on them on every one of three ordinary texts, and three times what an even look would give. The two rules about words that

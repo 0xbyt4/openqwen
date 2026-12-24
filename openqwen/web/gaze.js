@@ -206,8 +206,8 @@ export class Gaze {
     if (measure === "looked" && seen.kind === "linear") lines.push("Underlined: it counts against.");
     if (tried) {
       const lot = tried.rows.filter((r) => r.lot).map((r) => r.moved);
-      lines.push(`${tried.rows.length} of ${tried.places} tokens were tried, the ones that fetched most first.`);
-      if (lot.length) lines.push(`Tokens drawn by lot moved up to ${percent(Math.max(...lot))} of all chances.`);
+      lines.push(`${tried.rows.length} of ${tried.places} tokens were tried: ${layer === null ? "the most looked at, no signs of the chat" : "the ones that fetched most"}${lot.length ? ", and some by lot" : ""}.`);
+      if (lot.length) lines.push(`The ones by lot moved up to ${percent(Math.max(...lot))} of all chances.`);
       if (layer !== null) lines.push(`Without the whole ${head === null ? "attention" : "head"}: ${percent(tried.without)}.`);
     }
     const gone = (seen.left_out ?? []).reduce((n, [a, b]) => n + b - a + 1, 0);

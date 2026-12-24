@@ -41,7 +41,7 @@ STEPS = 64  # tokens in one compiled piece of the way back
 LAYERS = 6  # linear layers that go back together
 TRIED = 16  # words that `mattered` hides one by one
 LOT = 4  # and words drawn by lot beside them
-SECONDS = 8.0  # after so long it hides no further word
+SECONDS = 8.0  # it tries as many words as fit into this time
 
 
 class GazeError(ValueError):
@@ -519,7 +519,7 @@ def gaze(lab, tokens, position, off=(), push=(), start=None, layer=None, head=No
         answer["texts"], answer["kinds"] = words_of(inside, reading.tokens)
     if layer is None:
         fetched = glance.everywhere()
-        looked = mx.stack([glance.weights[n].mean(axis=0) for n in full]).mean(axis=0)
+        looked = _mean_look(glance)
         answer |= {"kind": "all", "full": len(full), "linear": len(reading.linear) - len(full)}
         answer["check"] = max(glance.check(n).max().item() for n in reading.linear)
     else:
@@ -537,6 +537,12 @@ def gaze(lab, tokens, position, off=(), push=(), start=None, layer=None, head=No
         answer["heads"] = _heads(reading, glance, layer, shares, by_heads)
     answer["looked"], answer["fetched"] = _plain(looked), _plain(fetched)
     return answer
+
+
+def _mean_look(glance):
+    full = [n for n, linear in glance.reading.linear.items() if not linear]
+    glance.weigh(full)
+    return mx.stack([glance.weights[n].mean(axis=0) for n in full]).mean(axis=0)
 
 
 def _exists(reading, layer, head):
@@ -564,7 +570,7 @@ def _heads(reading, glance, layer, shares, fetched):
 def mattered(lab, tokens, position, off=(), push=(), start=None, layer=None, head=None, places=None, seconds=SECONDS):
     """The chance of the said word when one earlier word cannot be seen, for the words that fetched most (or for `places`).
 
-    A head or a layer: only it is blind for the word, and only while it leads to the said word. Its other weights grow to fill the gap, as in
+    With all layers the words are the ones that were looked at most, and no signs of the chat. A head or a layer: only it is blind for the word, and only while it leads to the said word. Its other weights grow to fill the gap, as in
     the model itself. All layers: the text without that token. A few words drawn by lot stand beside them (`lot`): what they move is the
     size below which a number says nothing.
     """
@@ -575,24 +581,25 @@ def mattered(lab, tokens, position, off=(), push=(), start=None, layer=None, hea
     _exists(reading, layer, head)
     if places is None:
         if layer is None:
-            size = glance.everywhere()
+            _, kinds = words_of(inside_of(lab), reading.tokens[: t + 1])
+            size = _mean_look(glance)
+            size = np.array(size) * np.array([kind != "f" for kind in kinds])  # without a sign of the chat it is no chat any more
         else:
-            size = glance.fetched(layer) if head is None else glance.fetched_by_heads(layer)[head]
-        order = np.argsort(-np.array(size), kind="stable")
-        rest = order[TRIED:].tolist()
-        lot = random.Random(t).sample(rest, min(LOT, len(rest)))
-        places = order[:TRIED].tolist()
+            size = np.array(glance.fetched(layer) if head is None else glance.fetched_by_heads(layer)[head])
+        order = [int(p) for p in np.argsort(-size, kind="stable") if size[p] > 0]
+        lot = random.Random(t).sample(order[TRIED:], min(LOT, len(order[TRIED:])))
+        places = order[:TRIED]
     else:
         if not all(type(p) is int and 0 <= p <= t for p in places):
             raise GazeError(f"The words that can be hidden stand at the places 0 to {t}.")
         lot = []
-    end = time.monotonic() + seconds
     trial = Trial(glance, layer, head) if layer is not None else Taken(glance)
+    began = time.monotonic()
     whole = trial.chances(None)
+    room = max(4, int(seconds / max(time.monotonic() - began, 1e-3)))  # so many can be tried in the time
+    lot = lot[: max(1, room // 5)]
     rows = []
-    for place in [*places[:1], *lot, *places[1:]]:
-        if len(rows) > len(lot) + 1 and time.monotonic() > end:
-            break
+    for place in sorted({*places[: max(1, room - len(lot))], *lot}):
         now = trial.chances(place)
         moved = mx.abs(now - whole).sum().item() / 2
         rows.append({"place": place, "p": now[said].item(), "moved": moved, "lot": place in lot})
@@ -603,16 +610,24 @@ def mattered(lab, tokens, position, off=(), push=(), start=None, layer=None, hea
 
 
 class Taken:
-    """The text with one token taken out."""
+    """The text with one token taken out. Asked from the first place on, it reads what stands before that place only once."""
 
     def __init__(self, glance):
         self.reading, self.tokens = glance.reading, glance.reading.tokens[: glance.t + 1]
+        self.done, self.cache, self.places = 0, self.reading.inside.model.make_cache(), (None, None)
 
     def chances(self, place):
-        tokens = [token for i, token in enumerate(self.tokens) if i != place]
-        if not tokens:
+        if place is None:
+            return _run(self.reading, self.tokens, self.reading.inside.model.make_cache())[0]
+        if len(self.tokens) == 1:
             raise GazeError("There is nothing left to read without this word.")
-        return _run(self.reading, tokens, self.reading.inside.model.make_cache())[0]
+        last = place == len(self.tokens) - 1
+        stop = place - 1 if last else place
+        if stop > self.done:
+            self.places = _run(self.reading, self.tokens[self.done : stop], self.cache, self.places)[1]
+            self.done = stop
+        rest = self.tokens[stop:place] + self.tokens[place + 1 :]
+        return _run(self.reading, rest, [_copy(c) for c in self.cache], self.places)[0]
 
 
 class Trial:
@@ -627,7 +642,6 @@ class Trial:
             cache = reading.inside.model.make_cache()
             places = _run(reading, reading.tokens[:t], cache)[1] if t else (None, None)
             reading.prefix = t, cache, places
-        self.outputs = {}
 
     def chances(self, place):
         """`place`: a word, None (all is seen), or "all" (the heads bring nothing)."""
@@ -663,16 +677,20 @@ def _copy(cache):
 
 
 def _run(reading, tokens, cache, places=(None, None), *first):
-    """The chances of the next word after some tokens, and what the library's model remembers for the next call."""
+    """The chances of the next word after some tokens, and what the library's model remembers for the next call.
+
+    The last product is made in 32 bits. In the model's 16 bits a score near 20 moves in steps of 0.125, and one step can move a chance by 6%.
+    """
     model = reading.inside.model
     before = model._position_ids, model._rope_deltas
     model._position_ids, model._rope_deltas = places
+    end = []
     try:
-        with reading.inside.points.listening(*first, *reading.changes):
+        with reading.inside.points.listening(*first, *reading.changes, ("final", lambda name, value, about: end.append(value))):
             for begin in range(0, len(tokens), BLOCK):
-                scores = model(mx.array([tokens[begin : begin + BLOCK]]), cache=cache, logits_to_keep=1).logits
-                mx.eval(scores, [c.state for c in cache])
-        chances = mx.softmax(scores[0, -1].astype(mx.float32))
+                model(mx.array([tokens[begin : begin + BLOCK]]), cache=cache, skip_logits=True)
+                mx.eval(end[-1], [c.state for c in cache])
+        chances = mx.softmax(reading.inside.readout.scores(end[-1][:, -1:].astype(mx.float32))[0, 0])
         mx.eval(chances)
         return chances, (model._position_ids, model._rope_deltas)
     finally:
