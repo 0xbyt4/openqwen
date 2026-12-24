@@ -11,7 +11,8 @@ web files. The talk is on the left, the inside of the model on the right.
 4. **Look**: for any word of an answer, what the model would have said after each layer.
 5. **Find neurons**: by address, by a text that makes them fire, by the difference between two texts, or by the words
    that they push towards. Then switch them off and see what changes.
-6. **Keep** a set of switches under a name (a recipe) and load it again.
+6. **Meet the experts**: a map of all of them lights up while an answer is written; pull out all that are called for code.
+7. **Keep** a set of switches under a name (a recipe) and load it again.
 
 ## Addresses
 
@@ -70,6 +71,7 @@ the input, for a norm or a layer); everything that looks is a listener that read
 | `L12.attn.heads` | each head's output before the last projection |
 | `L12.attn.out`, `L12.mlp.out`, `L12.ple.out` | what the part adds, before it is added |
 | `L12.route` | the router's scores before the choice of experts |
+| `L12.chosen` | the numbers of the experts that the router calls; for reading only |
 | `L12.experts` | the neurons of the chosen experts, with `experts=` their numbers |
 | `L12.shared`, `L12.neurons` | the neurons of the shared expert; of a dense part |
 | `L12.norm.<name>`, `norm.<name>` | a norm's output, with `before=` its input |
@@ -93,11 +95,13 @@ lab.neuron(address)                        # what is known of one neuron: the wo
 - `anatomy()`: `{"model": {"name", "type", "layers", "hidden", "vocab", "bytes"}, "layers": [{"n": 12, "attention":
   "linear" | "full", "heads", "mlp": "dense" | "experts", "neurons", "experts", "shared": bool, "ple": bool, "norms":
   [...]}], "norms": [...], "neurons_total"}`.
-- `settings`: `{"max_tokens", "temperature", "seed", "thinking", "push"}`. Temperature 0 is the default, so that a difference
+- `settings`: `{"max_tokens", "temperature", "seed", "thinking", "push", "calls"}`. Temperature 0 is the default, so that a difference
   comes from the switch and not from chance. Above 0 both sides of a comparison draw with the same luck.
 - Events of a run: `{"event": "start", "prompt_tokens", "ids"}`, `{"event": "token", "i", "id", "text", "thinking": bool, "p",
   "top": [[text, p], ...]}` (the five likeliest), `{"event": "end", "reason": "stop" | "length" | "stopped", "seconds",
   "tokens"}`, `{"event": "error", "text"}`. The marks `<think>` and `</think>` are tokens with an empty text.
+- With `calls` a token event also has `"calls"`: the experts of all layers in one row that were called for the word *before* it, which is
+  the newest that the model has read. It changes no word and no chance.
 - Events of a comparison are the same with `"side"`. While both sides have said the same words, the changed side's tokens carry `"shift"`:
   the share of probability that the switches moved, from 0 to 1, so that one sees them work before a word differs. Then once
   `{"event": "parted", "i", "said": {"normal": [text, p in the normal model, p in the changed one], "changed": [...]}}`.
@@ -156,6 +160,20 @@ text. This runs in float32: in 16 bits the rounding alone moves the chances by a
 small model a neuron drawn from all moved them by 0.000007 (median) and a found one by 0.0025, but the found one beat only 35 of 52
 neurons of its own strength. So a find is strong and special to the text; it is often not more important than another strong one.
 
+**Called for a word** (the map of the experts, `atlas.py`). The model reads ninety short texts once: nine subjects, each told as prose, verse,
+dialogue, lists, code, sums, and in French, German, Russian and Chinese. For every word the called experts and their weights are kept, one
+file for each text, in the data folder under a name made from the model's files. A stopped run goes on where it was. Everything else is counted
+from these files without the model, so the map can be read while the model answers.
+- *The choice and its test use different texts.* On six subjects an expert is chosen for code when it is called at least twice as often there as on
+  any other kind of text, at least 10 times and in 4 texts, and 4 standard deviations above what the rate elsewhere lets one expect. Every number
+  that the page shows for the choice comes from the other three subjects. The choice is also made with the kinds mixed up at random.
+- Numbers, marks and first words of a sentence are compared with the other words of the same texts.
+- *Quiet* experts are those that no word of the six subjects called. Another language or trade may call them.
+- *What a call does not mean*: it does not say what the expert did with the word, or that the word needed it. So `weigh_experts` switches a
+  group off and measures the surprise (minus the logarithm of the chance) at every next word of the three subjects. It does the same with
+  three draws of as many experts of the same layers that are together called as often on all words (`busy`), and three that are called as often on
+  the group's own words (`alike`). Only a group that does more harm than both, and far more on its own kind than elsewhere, is called real.
+
 ## HTTP
 
 Loopback only, `Host` and `Origin` checked. JSON; a run is a server-sent event stream.
@@ -169,6 +187,8 @@ Loopback only, `Host` and `Origin` checked. JSON; a run is a server-sent event s
 | `POST /api/run {messages, off, settings, compare}` | the events; with `compare` those of `lab.compare` |
 | `POST /api/stop` | |
 | `POST /api/look`, `POST /api/find`, `GET /api/neuron/{address}` | as above |
+| `GET /api/experts`, `GET /api/experts/{address}` | the map: calls, groups, proofs; one expert with the words that it was called for |
+| `POST /api/experts/map`, `POST /api/experts/weigh {group}` | make the map, prove a group: events `progress` (`read`, `of`), `weighed` (`result`), `end` |
 | `GET/PUT/DELETE /api/recipes[/{name}]`, `GET/PUT/DELETE /api/chats[/{id}]` | kept in the data folder |
 | the same for `/api/oddities` and `/api/records` | a kept oddity (question, both answers, what was changed, the shape of the model); the best score of a dare |
 
