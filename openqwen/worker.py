@@ -8,35 +8,12 @@ from multiprocessing.connection import Connection
 
 
 def run(lab, job: dict, emit: Callable[[dict], None], stop: threading.Event) -> None:
-    """One answer, or two to the same question: first the normal model, then the changed one."""
-    if not job["compare"]:
-        side = "changed" if job["off"] else "normal"
-        lab.run(job["messages"], job["off"], job["settings"], lambda e: emit({**e, "side": side}), stop)
+    """One answer, or the normal and the changed model's answers to the same question."""
+    if job["compare"]:
+        lab.compare(job["messages"], job["off"], job["settings"], emit, stop)
         return
-    said: dict[str, list[int]] = {"normal": [], "changed": []}
-    parted = False
-
-    def tell(at: int) -> None:
-        nonlocal parted
-        parted = True
-        emit({"event": "parted", "i": at})
-
-    for side, off in (("normal", []), ("changed", job["off"])):
-        if stop.is_set():
-            break
-
-        def each(event: dict, side: str = side) -> None:
-            emit({**event, "side": side})
-            if event["event"] != "token":
-                return
-            said[side].append(event["id"])
-            at = len(said[side]) - 1
-            if side == "changed" and not parted and (at >= len(said["normal"]) or said["normal"][at] != event["id"]):
-                tell(at)
-
-        lab.run(job["messages"], off, job["settings"], each, stop)
-    if not parted and not stop.is_set() and len(said["changed"]) < len(said["normal"]):
-        tell(len(said["changed"]))
+    side = "changed" if job["off"] or job["settings"]["push"] else "normal"
+    lab.run(job["messages"], job["off"], job["settings"], lambda event: emit({**event, "side": side}), stop)
 
 
 def main(pipe: Connection, folder: str, stand_in: bool, cpu: bool) -> None:
@@ -97,8 +74,8 @@ def main(pipe: Connection, folder: str, stand_in: bool, cpu: bool) -> None:
 
 
 def sentence(error: Exception) -> str:
-    """LoadError and AddressError carry a sentence for the person. Any other error also says its kind."""
+    """The core's own errors carry a sentence for the person. Any other error also says its kind."""
     text = str(error).strip()
-    if type(error).__name__ in ("LoadError", "AddressError") and text:
+    if type(error).__module__.startswith("openqwen.") and text:
         return text
     return f"{type(error).__name__}: {text}"[:600] if text else type(error).__name__

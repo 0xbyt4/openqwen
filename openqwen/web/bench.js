@@ -170,6 +170,8 @@ class Field {
         const share = off.partOfExpert(part.layers[0], k);
         if (share) { pen.fillStyle = red; pen.fillRect(x, y + high - 3, Math.max(3, w * share), 3); }
       }
+      const bend = !out && !silent && off.bentAt(part);
+      if (bend) { pen.strokeStyle = red; pen.lineWidth = 2.5; pen.strokeRect(x + 1.25, y + 1.25, w - 2.5, high - 2.5); }
       if (number) { pen.fillStyle = out ? colour("on-off") : silent ? muted : text; pen.fillText(String(k), x + w / 2, y + high / 2 + 0.5); }
       if (k === chosen) { pen.strokeStyle = text; pen.lineWidth = 2; pen.strokeRect(x + 1, y + 1, w - 2, high - 2); }
     }

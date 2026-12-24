@@ -1,5 +1,6 @@
 import http.client
 import json
+import os
 import tempfile
 import threading
 import time
@@ -11,6 +12,8 @@ from openqwen import memory
 from openqwen.server import App, scan, serve, wait_until_ready
 
 ASK = [{"role": "user", "content": "What is the capital of France?"}]
+
+os.environ["OPENQWEN_STAND_IN_LOAD"] = "0"  # read by the process that plays the model
 
 
 class Client:
@@ -122,6 +125,23 @@ class Work(WithServer):
         self.assertIn("L41.attn", events[-1]["text"])
         self.assertEqual(self.app.model.state, "ready")
 
+    def test_a_push_changes_only_the_changed_side(self) -> None:
+        self.load()
+        push = [{"layer": 12, "from": "I am calm.", "to": "I am furious!", "strength": 2}]
+        events = self.web.events({"messages": ASK, "settings": {"push": push}, "compare": True})
+        said = {s: "".join(e["text"] for e in events if e["event"] == "token" and e["side"] == s) for s in ("normal", "changed")}
+        self.assertIn("Paris", said["normal"])
+        self.assertNotEqual(said["normal"], said["changed"])
+        for wrong in ({"layer": 1}, {"layer": "1", "from": "a", "to": "b"}, "x"):
+            self.assertEqual(self.web.call("POST", "/api/run", {"messages": ASK, "settings": {"push": [wrong]}})[0], 400)
+
+    def test_a_question_waits_for_a_look_at_a_neuron(self) -> None:
+        self.load()
+        with mock.patch.object(self.app.model, "job", ""):
+            asked = self.app.model.ask({"op": "neuron", "address": "L1.E0.N0"})
+            threading.Timer(0.3, lambda: list(asked)).start()
+            self.assertIn("Paris", str(self.web.events({"messages": ASK})))
+
     def test_stop_ends_an_endless_answer_and_a_second_run_waits_its_turn(self) -> None:
         self.load()
         endless = {"messages": ASK, "off": ["L1-40"], "settings": {"max_tokens": 5000}}
@@ -219,6 +239,13 @@ class Folders(WithServer):
             self.assertIn("8.0 GB can be had", text)
             self.assertIn("otherprogram holds the most: 28 GB", text)
         self.assertIsNone(self.app.model.process)
+
+    def test_a_type_that_the_core_does_not_know_is_refused(self) -> None:
+        self.make(self.root / "models" / "other")
+        (self.root / "models" / "other" / "config.json").write_text('{"model_type": "somethingelse"}')
+        status, answer = self.web.call("POST", "/api/load", {"folder": str(self.root / "models" / "other")})
+        self.assertEqual(status, 409)
+        self.assertIn("somethingelse", answer["error"])
 
     def test_the_need_leaves_out_what_is_not_loaded(self) -> None:
         self.make(self.root / "models" / "m")

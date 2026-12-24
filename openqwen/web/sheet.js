@@ -105,11 +105,12 @@ export class Sheet {
     this.rows.forEach((r, i) => {
       const n = r.l.n, mine = this.off.layers[n - 1], [headsWide, innerWide] = sizes[i], high = this.high;
       const layerOut = mine.flags.has("layer");
+      const bends = (kind) => (this.off.bends.size ? (k) => this.off.bentAt({ kind, layers: [n, n], a: [k, k] }) : () => null);
       r.el.classList.toggle("out", layerOut);
       const attnOut = layerOut || mine.flags.has("attn"), mlpOut = layerOut || mine.flags.has("mlp");
-      bars(r.heads.firstChild, headsWide, high, r.l.heads, (k) => (attnOut || mine.heads.has(k) ? 1 : 0), ink.attn, ink, r.l.attention === "full" ? 1 : 0.55);
+      bars(r.heads.firstChild, headsWide, high, r.l.heads, (k) => (attnOut || mine.heads.has(k) ? 1 : 0), ink.attn, ink, r.l.attention === "full" ? 1 : 0.55, bends("head"));
       if (r.l.mlp === "experts") {
-        bars(r.inner.firstChild, innerWide, high, r.l.experts, (k) => (mlpOut || mine.experts.has(k) ? 1 : this.off.partOfExpert(n, k)), ink.mlp, ink, 1);
+        bars(r.inner.firstChild, innerWide, high, r.l.experts, (k) => (mlpOut || mine.experts.has(k) ? 1 : this.off.partOfExpert(n, k)), ink.mlp, ink, 1, bends("expert"));
       } else {
         const size = 16, count = Math.ceil(r.l.neurons / size);
         bars(r.inner.firstChild, innerWide, high, count, (k) => (mlpOut ? 1 : mine.neurons.overlap(k * size, k * size + size - 1) / size), ink.mlp, ink, 1);
@@ -122,6 +123,7 @@ export class Sheet {
     const part = parse(peg.dataset.a), out = this.off.has(part), within = !out && this.off.within(part);
     peg.classList.toggle("is-out", out);
     peg.classList.toggle("is-within", Boolean(within));
+    peg.classList.toggle("is-bent", !out && !within && Boolean(this.off.bentAt(part)));
     peg.setAttribute("aria-pressed", String(out));
   }
 
@@ -228,7 +230,7 @@ export class Sheet {
 }
 
 /** A row of small bars: full height when the part is there, a mark in the off colour where it is out. */
-function bars(canvas, width, height, count, out, ink, inks, tall) {
+function bars(canvas, width, height, count, out, ink, inks, tall, bend = () => null) {
   if (!width) return;
   const pen = sharp(canvas, width, height);
   // two lines of bars when one line would make them too thin to see
@@ -244,7 +246,7 @@ function bars(canvas, width, height, count, out, ink, inks, tall) {
       pen.fillStyle = inks.off;
       pen.fillRect(x, y + inner - 2, step - gap, 2);
     } else {
-      pen.fillStyle = ink;
+      pen.fillStyle = bend(k) ? inks.off : ink;
       pen.fillRect(x, top, step - gap, h1);
       if (share > 0) {
         pen.fillStyle = inks.off;

@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { about, format, parse, problem, read } from "../../openqwen/web/address.js";
-import { inWords, OffSet, Ranges } from "../../openqwen/web/off.js";
+import { about, format, parse, problem, read, tidy } from "../../openqwen/web/address.js";
+import { inWords, OffSet, Ranges, sum } from "../../openqwen/web/off.js";
 import { beats, DARES, met, surprise } from "../../openqwen/web/play.js";
 import { foreign, loops, messagesFor, nameFor, partedAt, verdict } from "../../openqwen/web/talk.js";
 
 const layer = (n, more) => ({
   n, attention: n % 4 ? "linear" : "full", heads: n % 4 ? 32 : 16, mlp: "experts", neurons: 512, experts: 256,
-  shared: true, ple: n === 2, norms: n % 4 ? ["in"] : ["in", "query"], ...more,
+  shared: true, sharedNeurons: 512, ple: n === 2, norms: n % 4 ? ["in"] : ["in", "query"], ...more,
 });
 const big = { layers: Array.from({ length: 40 }, (_, i) => layer(i + 1)), norms: ["final"] };
 const small = { layers: Array.from({ length: 24 }, (_, i) => layer(i + 1, { mlp: "dense", experts: 0, shared: false, ple: false, neurons: 3584 })), norms: ["norm"] };
@@ -77,6 +77,28 @@ test("a range passes over the layers that lack the part", () => {
   assert.equal(off.has(parse("L1-8.attn.H16-31")), true);
 });
 
+test("a part can be bent instead of pulled out", () => {
+  const all = ["L3.attn", "L12.mlp*2", "L12.attn*-1", "L2.E3.N4=8", "L5.E9.route", "norm.final*0.5"];
+  const off = OffSet.from(big, all);
+  assert.deepEqual(off.unknown, []);
+  assert.deepEqual(off.list(), all);
+  assert.equal(off.bentAt(parse("L12.mlp")), "*2");
+  assert.equal(off.bentAt(parse("L12")), null);
+  assert.equal(off.bentAt(parse("L5.E9")), "closed to the router");
+  assert.equal(sum(off, 1), "Out: 1 attention part. Bent: 5. Pushed: 1");
+  off.set(parse("L12.mlp"), true); // out wins, and the bend is gone
+  assert.equal(off.bentAt(parse("L12.mlp")), null);
+  off.set(parse("L12.attn*-1"), false);
+  assert.deepEqual(off.list(), ["L3.attn", "L12.mlp", "L2.E3.N4=8", "L5.E9.route", "norm.final*0.5"]);
+  for (const text of ["L12.mlp=8", "L1.E1.route*2", "L1*", "L1*x", "L1.E300.route"]) assert.deepEqual(OffSet.from(big, [text]).unknown, [text]);
+  assert.deepEqual(OffSet.from(big, ["L12*0"]).list(), ["L12"]);
+});
+
+test("the core's tree is made tidy", () => {
+  const [l] = tidy({ layers: [{ n: 1, mlp: "experts", neurons: 131584, expert_neurons: 512, shared_neurons: 500 }] }).layers;
+  assert.deepEqual([l.neurons, l.sharedNeurons], [512, 500]);
+});
+
 test("a whole model of neurons stays one address and is quick", () => {
   const began = performance.now();
   const off = OffSet.from(big, ["L1-40.E0-255.N0-255"]);
@@ -107,6 +129,11 @@ test("two answers part at the first token that differs", () => {
   assert.match(verdict({ normal: side("It is Paris"), changed: side("It is teapot") }), /same for 2 tokens, then “Paris” became “teapot”/);
   assert.match(verdict({ normal: side("It is"), changed: side("It is not") }), /went on/);
   assert.match(verdict({ normal: side("It is so"), changed: side("It is") }), /stopped/);
+  const same = side("a b"), moved = side("a b");
+  moved.tokens[1].shift = 0.31;
+  assert.equal(verdict({ normal: same, changed: moved }), "The same, word for word. But underneath, up to 31% of the chances moved.");
+  const said = { normal: ["Paris", 0.97, 0.004], changed: ["teapot", 0, 0.5] };
+  assert.match(verdict({ normal: side("Paris"), changed: side("teapot"), said }), /“Paris” had a chance of 97%, and now under 1%/);
   assert.equal(verdict({ normal: side("It is so"), changed: { tokens: [], end: null } }), "");
 });
 

@@ -1,18 +1,19 @@
 // openqwen's page: what is loaded, what is out, what was said, and how they hang together.
 
-import { about, format, parse, read } from "./address.js";
+import { about, bent, format, parse, read, tidy, where } from "./address.js";
 import { $, call, events, fill, h, toast } from "./dom.js";
 import { FindBox } from "./find.js";
-import { inWords, OffSet } from "./off.js";
+import { inWords, OffSet, sum } from "./off.js";
+import { PushBox } from "./push.js";
 import { met, STARTERS, surprise } from "./play.js";
 import { Sheet } from "./sheet.js";
 import { Shelf } from "./shelf.js";
-import { messagesFor, normalKey, partedAt, textOf } from "./talk.js";
+import { messagesFor, partedAt, percent, textOf } from "./talk.js";
 import { TurnView } from "./turn.js";
 
 const S = {
   state: "empty", model: null, tree: null, off: null,
-  turns: [], views: new Map(), chat: null, known: new Map(),
+  turns: [], views: new Map(), chat: null, push: [],
   busy: null, // {stop} while an answer is on its way
   past: [], changedAt: 0, dare: null, picking: false,
 };
@@ -21,21 +22,25 @@ const number = (n) => n.toLocaleString("en");
 const size = (bytes) => `${(bytes / 1e9).toFixed(bytes < 1e10 ? 1 : 0)} GB`;
 
 const sheet = new Sheet($("sheet"), {
-  toggle: (part, out) => change((off) => off.set(part, out)),
+  toggle: (part, out) => {
+    if (document.activeElement !== $("address")) $("address").value = format(part); // so one learns the addresses, and can bend it next
+    change((off) => off.set(part, out));
+  },
   ask: (part, extra) => tell(part, extra),
   word: (n) => S.marginPress?.(n),
   redraw: () => sheet.draw(),
 });
 const shelf = new Shelf({
-  pull: (off, words) => replace(off, words), open: (item) => openChat(item), ask: (q) => ask(q),
+  pull: (off, words, push) => replace(off, words, push), open: (item) => openChat(item), ask: (q) => ask(q),
   tree: () => S.tree, model: () => S.model?.name ?? "",
   dare: (d) => { S.dare = d; if (d.ask) $("question").value = d.ask; drawAgain(); $("question").focus(); },
 });
 const finder = new FindBox($("find-box"), {
   tree: () => S.tree, off: () => S.off, go: (address) => go(parse(address)),
   toggle: (address, out) => change((off) => off.set(parse(address), out)),
-  pull: (list) => change((off) => off.read(list)), ready: () => ready(),
+  pull: (list) => change((off) => off.read(list)), ready: () => ready(), opened: () => pusher.close(),
 });
+const pusher = new PushBox($("push-box"), { tree: () => S.tree, opened: () => finder.close(), add: (push) => { change(() => { S.push = [...S.push, push]; }); toast("Pushed. Ask something."); } });
 
 // ---- the model ----
 
@@ -50,11 +55,11 @@ async function refresh() {
   $("model").hidden = !now.model;
   if (now.model) $("model").textContent = now.model.name;
   if (S.state === "loading") {
-    if (!S.tree) await call("GET", "/api/anatomy").then((tree) => setTree(tree, true)).catch(() => {}); // not drawn yet
+    if (!S.tree) await call("GET", "/api/anatomy").then((tree) => setTree(tidy(tree), true)).catch(() => {}); // not drawn yet
     drawPicker();
     setTimeout(refresh, 350);
   } else if (S.state === "ready" && (before !== "ready" || name !== now.model.folder)) {
-    try { setTree(await call("GET", "/api/anatomy"), false); } catch (error) { say(error); }
+    try { setTree(tidy(await call("GET", "/api/anatomy")), false); } catch (error) { say(error); }
     S.picking = false;
     drawPicker();
     $("question").focus();
@@ -71,7 +76,9 @@ function forget() {
   sheet.close();
   S.tree = S.off = null;
   S.past = [];
+  S.push = [];
   finder.close();
+  pusher.close();
   drawTray();
 }
 
@@ -79,7 +86,7 @@ function setTree(tree, pencil) {
   if (!S.off || S.off.tree.layers.length !== tree.layers.length) {
     S.off = new OffSet(tree);
     const kept = JSON.parse(sessionStorage.getItem("off") ?? "null");
-    if (kept?.model === S.model.folder) S.off.read(kept.off);
+    if (kept?.model === S.model.folder) { S.off.read(kept.off); S.push = kept.push ?? []; }
   }
   S.off.tree = S.tree = tree;
   $("sheet").hidden = $("readout").hidden = $("tools").hidden = false;
@@ -142,16 +149,21 @@ const ready = () => S.state === "ready" && !S.busy;
 
 function change(act) {
   if (!S.off) return;
-  if (performance.now() - S.changedAt > 400) S.past.push(S.off.list()); // one drag is one step back
+  if (performance.now() - S.changedAt > 400) remember(); // one drag is one step back
   S.changedAt = performance.now();
   act(S.off);
   changed();
 }
 
-function replace(list, words) {
+const remember = () => S.past.push({ off: S.off.list(), push: S.push });
+/** Everything that is changed now, as one text: two equal texts mean the same model. */
+const mark = (off, push = []) => JSON.stringify([off, push]);
+
+function replace(list, words, push = []) {
   if (!S.tree) return toast("Open a model first.");
-  S.past.push(S.off.list());
+  remember();
   S.off = OffSet.from(S.tree, list);
+  S.push = push.filter((p) => p.layer <= S.tree.layers.length);
   const left = S.off.unknown.length;
   changed();
   toast(left ? `${words} ${left} of its ${list.length} parts are not in this model.` : words);
@@ -159,14 +171,16 @@ function replace(list, words) {
 
 function undo() {
   if (!S.past.length) return;
-  S.off = OffSet.from(S.tree, S.past.pop());
+  const { off, push } = S.past.pop();
+  S.off = OffSet.from(S.tree, off);
+  S.push = push;
   changed();
 }
 
 function changed() {
   sheet.update(S.off);
   if (S.part) tell(S.part, S.extra);
-  sessionStorage.setItem("off", JSON.stringify({ model: S.model.folder, off: S.off.list() }));
+  sessionStorage.setItem("off", JSON.stringify({ model: S.model.folder, off: S.off.list(), push: S.push }));
   drawTray();
   drawAgain();
   finder.mark();
@@ -179,22 +193,29 @@ function drawTray(all = false) {
   if (!S.off) return;
   const list = S.off.list(), most = all ? 400 : 3;
   const back = S.past.length ? h("button.quiet.small", { type: "button", onclick: undo }, "Undo") : null;
-  tray.classList.toggle("some", list.length > 0);
+  const some = list.length + S.push.length > 0;
+  tray.classList.toggle("some", some);
   tray.classList.toggle("all", all);
-  if (!list.length) return void fill(tray, h("p", null, "Nothing is out. The model is whole."), h("span.gap"), back ?? "");
+  if (!some) return void fill(tray, h("p", null, "Nothing is out. The model is whole."), h("span.gap"), back ?? "");
   fill(tray, 
-    h("button.quiet.sum", { type: "button", "aria-expanded": String(all), title: all ? "Show less" : "Show the whole list", onclick: () => drawTray(!all) }, `Out: ${inWords(S.off)}`),
-    h("span.chips", null, list.slice(0, most).map((a) => h("button.chip", { type: "button", title: `Put ${a} back`, onclick: () => change((off) => off.set(parse(a), false)) }, a, h("span", { "aria-hidden": "true" }, "×"))),
+    h("button.quiet.sum", { type: "button", "aria-expanded": String(all), title: all ? "Show less" : "Show the whole list", onclick: () => drawTray(!all) }, sum(S.off, S.push.length)),
+    h("span.chips", null, S.push.map((p) => h("button.chip", { type: "button", title: `From “${p.from}” to “${p.to}”. Press to take it away.`, onclick: () => change(() => { S.push = S.push.filter((q) => q !== p); }) }, `push L${p.layer} ×${p.strength}: ${p.to.slice(0, 18)}…`, h("span", { "aria-hidden": "true" }, "×"))),
+      list.slice(0, most).map((a) => h("button.chip", { type: "button", title: `Put ${where(parse(a))} back as it was`, onclick: () => change((off) => off.set(parse(a), false)) }, a, h("span", { "aria-hidden": "true" }, "×"))),
       list.length > most ? h("button.quiet.small", { type: "button", onclick: () => drawTray(true) }, `and ${number(list.length - most)} more`) : null),
     h("span.gap"), back ?? "",
     h("button.quiet.small", { type: "button", onclick: keepSet }, "Keep this set"),
-    h("button.back", { type: "button", onclick: () => change((off) => { S.off = new OffSet(off.tree); }) }, "Put everything back"));
+    h("button.back", { type: "button", onclick: () => change(whole) }, "Put everything back"));
+}
+
+function whole(off) {
+  S.off = new OffSet(off.tree);
+  S.push = [];
 }
 
 async function keepSet() {
   try {
-    const words = inWords(S.off), name = await shelf.free("recipes", `Without ${words}`), m = S.tree.model;
-    const recipe = { version: 1, model: { type: m.type, layers: S.tree.layers.length, hidden: m.hidden }, name, note: "", off: S.off.list() };
+    const words = S.off.size ? `Without ${inWords(S.off)}` : `Pushed at layer ${S.push[0].layer}`, name = await shelf.free("recipes", words), m = S.tree.model;
+    const recipe = { version: 1, model: { type: m.type, layers: S.tree.layers.length, hidden: m.hidden }, name, note: "", off: S.off.list(), push: S.push };
     await call("PUT", `/api/recipes/${encodeURIComponent(name)}`, recipe);
     toast("The set is on the shelf.", { name: "Name it", do: () => shelf.open("recipes", name) });
   } catch (error) { say(error); }
@@ -202,14 +223,16 @@ async function keepSet() {
 
 // ---- asking a part what it is ----
 
+const bendWords = (ending) => (ending.startsWith("*") ? `times ${ending.slice(1)}` : ending.startsWith("=") ? `held at ${ending.slice(1)}` : ending);
+
 const pushes = new Map();
 let asking;
 function tell(part, extra = "") {
   Object.assign(S, { part, extra });
-  const address = format(part), out = S.off.has(part), within = !out && S.off.within(part);
+  const address = format(part), out = S.off.has(part), within = !out && S.off.within(part), bend = !within && (out && bent(part) ? format(part).slice(where(part).length) || "closed" : !out && S.off.bentAt(part));
   const second = h("p.second");
   fill($("readout"), 
-    h("p", null, h("b.mono", null, address), h(`span.state${out || within ? ".is-out" : ""}`, null, out ? "out" : within ? `silent, ${within} is out` : "in place"), about(part, S.tree)), second);
+    h("p", null, h("b.mono", null, address), h(`span.state${out || within || bend ? ".is-out" : ""}`, null, bend ? bendWords(bend) : out ? "out" : within ? `silent, ${within} is out` : "in place"), about(part, S.tree)), second);
   if (extra) second.append(h("span.faint", null, extra));
   clearTimeout(asking);
   if (!["neuron", "expertNeuron", "sharedNeuron"].includes(part.kind)) return;
@@ -217,6 +240,8 @@ function tell(part, extra = "") {
     const words = (list) => list.slice(0, 6).map(([t]) => h("span.word", null, t.trim() || JSON.stringify(t)));
     if (n.up?.length) second.append(h("span.faint", { title: n.note ?? "" }, "pushes towards "), ...words(n.up), h("span.faint", null, " away from "), ...words(n.down ?? []));
     else second.append(h("span.faint", null, n.note ?? ""));
+    const around = n.fired?.[0]?.around;
+    if (around) second.append(h("span.faint", { title: "On a page of ordinary text." }, " fired most at "), h("span", null, `…${around[0].slice(-22)}`), h("b", null, around[1]), h("span", null, `${around[2].slice(0, 14)}…`));
   };
   if (pushes.has(address)) return show(pushes.get(address));
   asking = setTimeout(async () => {
@@ -241,6 +266,7 @@ function checkAddress(speak = false) {
   if (!text.trim() || !S.tree) return;
   const { parts, error } = read(text, S.tree);
   if (parts.length && parts.every((p) => S.off.has(p))) $("pull").textContent = "Put back";
+  else if (parts.length && parts.every(bent)) $("pull").textContent = "Bend";
   if (!speak) return;
   if (error) fill($("readout"), h("p", null, error));
   else if (parts.length === 1) tell(parts[0]);
@@ -264,6 +290,17 @@ $("goto").addEventListener("submit", (e) => {
   tell(parts[0]);
   $("address").select();
 });
+/** What else can be done with the part in the box than pulling it out. */
+$("more").addEventListener("click", () => {
+  if (closeMenu()) return;
+  const [part] = named();
+  if (!part) return toast("Type an address first, or press a peg.");
+  const bend = (more) => () => { closeMenu(); const p = parse(where(part) + more); change((off) => { off.set(parse(where(part)), false); off.set(p, true); }); $("address").value = format(p); checkAddress(); tell(p); };
+  const neuron = ["neuron", "expertNeuron", "sharedNeuron"].includes(part.kind);
+  if (part.kind === "route") return toast("A choice of the router can only be closed.");
+  openMenu($("more"), `${where(part)} stays, but`, [["works twice as strong", bend("*2")], ["works half as strong", bend("*0.5")], ["works the other way round", bend("*-1")],
+    neuron && ["is held at 8 on every word", bend("=8")], part.kind === "expert" && ["cannot be picked by the router", bend(".route")]].filter(Boolean));
+});
 $("show").addEventListener("click", () => {
   const parts = named();
   if (parts.length) go(parts[0]);
@@ -277,7 +314,7 @@ const settings = () => ({
 });
 
 /** One run. Fills `sides` as the events come; `grow(side)` after each. */
-async function run(body, sides, grow) {
+async function run(body, sides, grow, told = {}) {
   const abort = new AbortController();
   S.busy = { stop: () => { S.busy.stopped = true; call("POST", "/api/stop", {}).catch(() => abort.abort()); } };
   const busy = S.busy;
@@ -285,7 +322,9 @@ async function run(body, sides, grow) {
   let prompt = null;
   try {
     for await (const e of events(body, abort.signal)) {
-      if (e.event === "start") prompt = e.ids ?? null;
+      if (e.event === "error" && e.side && sides[e.side]) { Object.assign(sides[e.side], { end: "error", wrong: e.text }); grow(e.side); }
+      else if (e.event === "parted") told.said = e.said;
+      else if (e.event === "start") prompt = e.ids ?? null;
       else if (e.event === "token") { sides[e.side].tokens.push(e); grow(e.side); }
       else if (e.event === "end") { sides[e.side].end = e.reason; sides[e.side].seconds = e.seconds; grow(e.side); }
       else if (e.event === "error") throw new Error(e.text);
@@ -302,23 +341,20 @@ async function ask(question, note) {
   if (!question || S.busy) return;
   if (S.state !== "ready") return toast(S.state === "loading" ? "The model is still loading." : "Open a model first.");
   finishMargin();
-  const off = S.off.list(), set = settings(), messages = messagesFor(S.turns, question, $("goeson").checked);
-  const key = normalKey(S.model.folder, messages, set), known = S.known.get(key);
-  const both = off.length > 0 && $("compare").checked, fresh = () => ({ tokens: [], end: null });
-  const turn = { question, note, off, settings: set, model: S.model.name, folder: S.model.folder };
-  if (both || !off.length) turn.normal = both && known ? { ...known } : fresh();
-  if (off.length) turn.changed = fresh();
-  turn.reused = Boolean(both && known);
+  const off = S.off.list(), push = S.push, set = settings(), messages = messagesFor(S.turns, question, $("goeson").checked);
+  const other = off.length + push.length > 0, both = other && $("compare").checked, fresh = () => ({ tokens: [], end: null });
+  const turn = { question, note, off, push, settings: set, model: S.model.name, folder: S.model.folder };
+  if (both || !other) turn.normal = fresh();
+  if (other) turn.changed = fresh();
   S.turns.push(turn);
   const view = show(turn);
   drawTalk();
   view.el.scrollIntoView({ block: "end" });
   try {
-    const { prompt } = await run({ messages, off, settings: set, compare: both && !known }, turn, (side) => { view.grow(side); follow(); });
+    const { prompt } = await run({ messages, off, settings: { ...set, push }, compare: both }, turn, (side) => { view.grow(side); follow(); }, turn);
     turn.prompt = prompt;
   } catch (error) { turn.error = error.message; }
   for (const side of ["normal", "changed"]) if (turn[side] && !turn[side].end) { turn[side].end = "stopped"; view.grow(side); }
-  if (!turn.error && turn.normal && ["stop", "length"].includes(turn.normal.end)) S.known.set(key, turn.normal);
   view.finish();
   follow();
   drawAgain();
@@ -340,7 +376,7 @@ function follow() {
 }
 
 function show(turn) {
-  const view = new TurnView(turn, { word: look, hint, again: (t) => ask(t.question), keep: (t) => (S.tree ? shelf.keep(t) : toast("Open the model first.")), pull: (t) => replace(t.off, "The same parts are out again.") });
+  const view = new TurnView(turn, { word: look, hint, again: (t) => ask(t.question), keep: (t) => (S.tree ? shelf.keep(t) : toast("Open the model first.")), pull: (t) => replace(t.off, "It is changed in the same way again.", t.push) });
   S.views.set(turn, view);
   $("turns").append(view.el);
   return view;
@@ -363,8 +399,8 @@ function drawTalk() {
 function drawAgain() {
   const box = $("again"), last = S.turns.at(-1), parts = [];
   if (S.dare) parts.push(h("p.dare", null, h("b", null, `${S.dare.title}. `), S.dare.text, h("button.quiet.small", { type: "button", onclick: () => { S.dare = null; drawAgain(); } }, "Leave it")));
-  if (last && S.off && !S.busy && ready() && last.off.join() !== S.off.list().join()) {
-    parts.push(h("p", null, S.off.size ? `${inWords(S.off).replace(/^./, (c) => c.toUpperCase())} out now.` : "The model is whole again.", h("button", { type: "button", onclick: () => ask(last.question) }, "Ask the same again")));
+  if (last && S.off && !S.busy && ready() && mark(last.off, last.push) !== mark(S.off.list(), S.push)) {
+    parts.push(h("p", null, sum(S.off, S.push.length) || "The model is whole again.", h("button", { type: "button", onclick: () => ask(last.question) }, "Ask the same again")));
   }
   box.hidden = !parts.length;
   fill(box, ...parts);
@@ -374,7 +410,7 @@ function drawBusy() {
   const busy = Boolean(S.busy);
   $("ask").textContent = busy ? "Stop" : "Ask";
   $("ask").classList.toggle("stop", busy);
-  for (const id of ["each", "surprise"]) $(id).disabled = busy;
+  for (const id of ["each", "surprise", "push"]) $(id).disabled = busy;
   finder.busy(busy);
   drawAgain();
 }
@@ -398,7 +434,7 @@ function hint(el, token) {
   const rows = (token.top ?? []).slice(0, 5);
   fill(pop, 
     rows.length ? h("p.faint", null, "The likeliest words here") : "",
-    ...rows.map(([text, p]) => { const bar = h("i"); bar.style.width = `${Math.max(1, p * 70)}px`; return h("div", null, h("span.word", null, visible(text)), bar, h("span", null, percent(p))); }),
+    ...rows.map(([text, p]) => { const bar = h("i"); bar.style.width = `${Math.max(1, p * 70)}px`; return h("div", null, h("span.word", null, visible(text)), bar, h("span", null, short(p))); }),
     h("p.faint", null, "Press it: what each layer would have said"));
   pop.hidden = false;
   const at = el.getBoundingClientRect(), box = pop.getBoundingClientRect();
@@ -406,7 +442,7 @@ function hint(el, token) {
   pop.style.top = `${at.bottom + box.height + 10 < innerHeight ? at.bottom + 6 : at.top - box.height - 6}px`;
 }
 const visible = (text) => (text.trim() ? text.trim() : text.includes("\n") ? "new line" : "space");
-const percent = (p) => (p >= 0.995 ? ">99%" : p < 0.01 ? "<1%" : `${Math.round(p * 100)}%`);
+const short = (p) => percent(p).replace("over ", ">").replace("under ", "<");
 
 // ---- the column beside the layers ----
 
@@ -433,9 +469,9 @@ async function look(turn, side, i, el) {
     for (const l of [...seen.layers].reverse()) { if (l.rank_of_token !== 0) break; first = l.n; }
     const rows = new Map(seen.layers.map((l) => {
       const [text, p] = l.top[0];
-      const change = `attention changed it by ${(l.attn * 100).toFixed(0)}%, feed-forward by ${(l.mlp * 100).toFixed(0)}%`;
-      return [l.n, { text: visible(text), note: percent(p), mark: l.n === first, faint: l.rank_of_token !== 0,
-        title: `After layer ${l.n}: ${l.top.map(([t, q]) => `${visible(t)} ${percent(q)}`).join(", ")}. “${visible(seen.token)}” is number ${number(l.rank_of_token + 1)} in its list. In this layer ${change}.` }];
+      const change = `attention added ${(l.attn * 100).toFixed(0)}% of the size of what came in, feed-forward ${(l.mlp * 100).toFixed(0)}%`;
+      return [l.n, { text: visible(text), note: short(p), mark: l.n === first, faint: l.rank_of_token !== 0,
+        title: `After layer ${l.n}: ${l.top.map(([t, q]) => `${visible(t)} ${short(q)}`).join(", ")}. “${visible(seen.token)}” is number ${number(l.rank_of_token + 1)} in its list. In this layer ${change}.` }];
     }));
     sheet.margin({ title: `said after each layer, at “${visible(seen.token)}”`, close: finishMargin, rows });
     S.marginPress = (n) => sheet.open(n);
@@ -454,7 +490,7 @@ async function pullEach(kind) {
   const rows = new Map();
   sheet.margin({ title: `“${question.slice(0, 40)}” without ${EACH[kind]}`, close: () => { S.busy?.stop(); finishMargin(); }, rows });
   S.each = true;
-  const one = async (off) => { const side = { tokens: [], end: null }; const { stopped } = await run({ messages, off, settings: set }, { normal: side, changed: side }, () => {}); return stopped ? null : side; };
+  const one = async (off) => { const side = { tokens: [], end: null }; const { stopped } = await run({ messages, off, settings: { ...set, push: S.push } }, { normal: side, changed: side }, () => {}); return stopped ? null : side; };
   let normal, same = 0;
   try {
     normal = await one(base);
@@ -471,7 +507,7 @@ async function pullEach(kind) {
     }
     toast(`${same} of ${S.tree.layers.length} times the first ${set.max_tokens} tokens stayed the same.`);
   } catch (error) { say(error); }
-  S.marginPress = (n) => { const part = { kind, layers: [n, n] }; replace([...base, format(part)], `${format(part)} is out.`); ask(question); };
+  S.marginPress = (n) => { const part = { kind, layers: [n, n] }; replace([...base, format(part)], `${format(part)} is out.`, S.push); ask(question); };
 }
 
 /** Close the small menu. Gives true when one was open. */
@@ -482,21 +518,28 @@ function closeMenu() {
   return Boolean(menu);
 }
 
-$("each").addEventListener("click", () => {
-  if (closeMenu()) return;
-  const menu = h("div.menu", null, h("p.faint", null, "Asks the last question once for each layer, with one part out."),
-    Object.entries({ layer: "The whole layer", attn: "Its attention", mlp: "Its feed-forward part" }).map(([kind, text]) => h("button.quiet", { type: "button", onclick: () => { closeMenu(); pullEach(kind); } }, text)));
-  menu.addEventListener("focusout", (e) => { if (S.menu === menu && !menu.contains(e.relatedTarget) && e.relatedTarget !== $("each")) closeMenu(); });
-  $("each").after(menu);
+function openMenu(button, title, items) {
+  const menu = h("div.menu", null, h("p.faint", null, title), items.map(([text, act]) => h("button.quiet", { type: "button", onclick: act }, text)));
+  menu.addEventListener("focusout", (e) => { if (S.menu === menu && !menu.contains(e.relatedTarget) && e.relatedTarget !== button) closeMenu(); });
+  $("tools").append(menu);
+  const at = button.offsetLeft;
+  menu.style.left = `${Math.min(at, $("tools").clientWidth - 262)}px`;
   S.menu = menu;
   menu.querySelector("button").focus();
+}
+
+$("each").addEventListener("click", () => {
+  if (closeMenu()) return;
+  openMenu($("each"), "Asks the last question once for each layer, with one part out.",
+    Object.entries({ layer: "the whole layer", attn: "its attention", mlp: "its feed-forward part" }).map(([kind, text]) => [text, () => { closeMenu(); pullEach(kind); }]));
 });
 
 $("surprise").addEventListener("click", () => {
   if (!ready()) return;
   const { text, off } = surprise(S.tree);
-  S.past.push(S.off.list());
+  remember();
   S.off = OffSet.from(S.tree, off);
+  S.push = [];
   changed();
   ask($("question").value.trim() || S.turns.at(-1)?.question || STARTERS[Math.floor(Math.random() * STARTERS.length)].text, `Surprise. ${text}.`);
 });
@@ -539,6 +582,7 @@ $("model").addEventListener("click", () => { if (S.state === "ready") { S.pickin
 $("shelf").addEventListener("click", () => shelf.open(shelf.tab === "dares" ? "oddities" : shelf.tab));
 $("dares").addEventListener("click", () => shelf.open("dares"));
 $("find").addEventListener("click", () => finder.toggle());
+$("push").addEventListener("click", () => pusher.toggle());
 $("newtalk").addEventListener("click", () => (S.busy ? toast("The model is still answering.") : newTalk()));
 $("settings").addEventListener("click", () => {
   const box = $("settings-box");
@@ -550,7 +594,7 @@ $("keys").addEventListener("click", () => {
   fill($("keys-box"), h("h2", null, "Keys"), h("dl", null, KEYS.flatMap(([k, t]) => [h("dt", null, k), h("dd", null, t)])),
     h("h2", null, "Good to know"), h("ul", null,
       h("li", null, "Press a peg and drag over others to pull many."), h("li", null, "Ranges work in addresses: L10-14.attn, L12.E0-31. Bare numbers work too: 12 is layer 12."),
-      h("li", null, "Layers count from 1. Heads, experts and neurons count from 0."), h("li", null, "Nothing on disk changes. What is out is out only in memory.")),
+      h("li", null, "A part can also be bent: L12.mlp*2 makes it twice as strong, L12.attn*-1 turns it round, and L12.N401=8 holds a neuron at 8."), h("li", null, "Layers count from 1. Heads, experts and neurons count from 0."), h("li", null, "Nothing on disk changes. What is out is out only in memory.")),
     h("button", { type: "button", onclick: () => $("keys-box").close() }, "Close"));
   $("keys-box").showModal();
 });
@@ -564,7 +608,7 @@ addEventListener("keydown", (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || document.querySelector("dialog[open]")) return;
   const act = {
     "/": () => S.tree && $("address").focus(), a: () => $("question").focus(), z: undo,
-    b: () => S.off?.size && change((off) => { S.off = new OffSet(off.tree); }), o: () => S.turns.length && !S.busy && S.tree && shelf.keep(S.turns.at(-1)),
+    b: () => S.off && (S.off.size || S.push.length) && change(whole), o: () => S.turns.length && !S.busy && S.tree && shelf.keep(S.turns.at(-1)),
   }[e.key.toLowerCase()];
   if (act) { e.preventDefault(); act(); }
 });

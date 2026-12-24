@@ -2,11 +2,12 @@
 
 import { colour, h, sharp } from "./dom.js";
 import { OffSet } from "./off.js";
+import { what } from "./turn.js";
 
 /** What a card needs to draw the model without the model: its rows, in short. */
 export const shapeOf = (tree) => ({
   norms: tree.norms,
-  layers: tree.layers.map(({ n, attention, heads, mlp, neurons, experts, shared, ple, norms }) => ({ n, attention, heads, mlp, neurons, experts, shared, ple, norms })),
+  layers: tree.layers.map(({ n, attention, heads, mlp, neurons, sharedNeurons, experts, shared, ple, norms }) => ({ n, attention, heads, mlp, neurons, sharedNeurons, experts, shared, ple, norms })),
 });
 
 /** The model as a small map: one line for each layer, attention left, feed-forward right, holes where something is out. */
@@ -22,11 +23,12 @@ export function map(pen, shape, off, x, y, width, height, ink) {
       if (part > 0 && part < 1) { pen.fillStyle = ink.off; pen.fillRect(from, top, wide, high * Math.max(0.35, part)); }
       pen.globalAlpha = 1;
     };
+    const bends = (kind) => Boolean(set.bentAt({ kind, layers: [l.n, l.n] }));
     const cells = 16, some = (range, count, k) => range.overlap((k * count) / cells, ((k + 1) * count) / cells - 1) / (count / cells);
     for (let k = 0; k < cells; k++) {
       const w = left / cells, wide = right / cells;
-      put(x + shift + k * w, w * 0.8, all || mine.flags.has("attn") ? 1 : some(mine.heads, l.heads, k), ink.attn);
-      let part = all || mine.flags.has("mlp") ? 1 : l.mlp === "dense" ? some(mine.neurons, l.neurons, k) : some(mine.experts, l.experts, k);
+      put(x + shift + k * w, w * 0.8, all || mine.flags.has("attn") || bends("attn") ? 1 : some(mine.heads, l.heads, k), ink.attn);
+      let part = all || mine.flags.has("mlp") || bends("mlp") ? 1 : l.mlp === "dense" ? some(mine.neurons, l.neurons, k) : some(mine.experts, l.experts, k);
       if (part < 1 && l.mlp === "experts") {
         const size = l.experts / cells;
         for (const [e, r] of mine.expertNeurons) if (Math.floor(e / size) === k) part = Math.max(part, 0.01 + (0.9 * r.size) / l.neurons);
@@ -109,11 +111,11 @@ export async function picture(name, value) {
     say(value.normal || "(nothing)", M, y + 28, font, ink.ink, half, high, most);
   }
   const x = value.normal ? M + half + 32 : M;
-  say(value.off.length ? "CHANGED" : "NOTHING OUT", x, y, `700 14px ${plate}`, ink.off, half, 20, 1);
+  say(what(value) ? "CHANGED" : "NOTHING OUT", x, y, `700 14px ${plate}`, ink.off, half, 20, 1);
   say(value.changed || "(nothing)", x, y + 28, font, ink.ink, half, high, most);
   const mx = W - M - mapWide;
   map(pen, value.shape, value.off, mx, M, mapWide * 0.95, H - 2 * M - 92, ink);
-  say(value.off.length ? `Out: ${value.off.join(", ")}` : "Nothing was out.", mx, H - M - 74, `400 13px ui-monospace, Menlo, monospace`, ink.off, mapWide, 18, 4);
+  say(what(value) || "Nothing was out.", mx, H - M - 74, `400 13px ui-monospace, Menlo, monospace`, ink.off, mapWide, 18, 4);
   pen.font = `400 14px ${text}`;
   pen.fillStyle = ink.muted;
   pen.fillText(`openqwen · ${value.model}`, M, H - M - 4);

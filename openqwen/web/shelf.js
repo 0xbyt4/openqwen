@@ -1,11 +1,10 @@
 // What a person keeps: oddities, sets of parts, talks; and the dares with their records.
 
-import { picture, smallMap } from "./card.js";
+import { picture, shapeOf, smallMap } from "./card.js";
 import { $, call, fill, h, toast } from "./dom.js";
 import { beats, DARES } from "./play.js";
 import { nameFor, textOf } from "./talk.js";
-import { shapeOf } from "./card.js";
-import { some } from "./turn.js";
+import { what } from "./turn.js";
 
 const at = (kind, name) => `/api/${kind}/${encodeURIComponent(name)}`;
 const day = (item) => new Date(item.saved * 1000).toLocaleDateString("en", { day: "numeric", month: "short", year: "numeric" });
@@ -30,7 +29,7 @@ export class Shelf {
       const name = await this.free("oddities", nameFor(turn));
       const value = {
         question: turn.question, normal: turn.normal && turn.changed ? textOf(turn.normal) : "", changed: textOf(turn.changed ?? turn.normal),
-        off: turn.off, settings: turn.settings, model: this.hooks.model(), shape: shapeOf(this.hooks.tree()),
+        off: turn.off, push: turn.push ?? [], settings: turn.settings, model: this.hooks.model(), shape: shapeOf(this.hooks.tree()),
       };
       await call("PUT", at("oddities", name), value);
       toast(`Kept as “${name}”.`, { name: "Show and name it", do: () => this.open("oddities", name) });
@@ -97,12 +96,12 @@ export class Shelf {
     const v = item.value;
     const use = (act) => () => { this.box.close(); act(); };
     const el = h("article.card", null,
-      h("div.card-side", null, smallMap(v), h("p.mono", { title: v.off.join(", ") }, v.off.length ? some(v.off, 4) : "nothing out")),
+      h("div.card-side", null, smallMap(v), h("p.mono", { title: v.off.join(", ") }, what(v) || "nothing out")),
       h("div.card-main", null, this.#name("oddities", item), h("p.card-question", null, v.question),
-        h("div.card-answers", null, v.normal ? h("p", null, h("b", null, "Normal"), v.normal) : null, h("p.changed", null, h("b", null, v.off.length ? "Changed" : "Said"), v.changed || "(nothing)")),
+        h("div.card-answers", null, v.normal ? h("p", null, h("b", null, "Normal"), v.normal) : null, h("p.changed", null, h("b", null, what(v) ? "Changed" : "Said"), v.changed || "(nothing)")),
         h("p.faint", null, `${v.model}, ${day(item)}`),
         h("div.turn-buttons", null,
-          h("button.quiet.small", { type: "button", onclick: use(() => { this.hooks.pull(v.off, `“${item.name}” is set up again.`); this.hooks.ask(v.question); }) }, "Try it again"),
+          h("button.quiet.small", { type: "button", onclick: use(() => { this.hooks.pull(v.off, `“${item.name}” is set up again.`, v.push); this.hooks.ask(v.question); }) }, "Try it again"),
           h("button.quiet.small", { type: "button", onclick: () => this.#save(item) }, "Save as a picture"),
           this.#forget("oddities", item, () => el))));
     return el;
@@ -116,8 +115,8 @@ export class Shelf {
 
   #set(item) {
     const v = item.value;
-    const el = h("article.line", null, this.#name("recipes", item), h("p.mono", { title: v.off.join(", ") }, some(v.off, 6)), h("p.faint", null, `${v.model.layers} layers, ${day(item)}`),
-      h("div.turn-buttons", null, h("button.quiet.small", { type: "button", onclick: () => { this.box.close(); this.hooks.pull(v.off, `“${item.name}” is out now.`); } }, "Pull these"), this.#forget("recipes", item, () => el)));
+    const el = h("article.line", null, this.#name("recipes", item), h("p.mono", { title: v.off.join(", ") }, what(v)), h("p.faint", null, `${v.model.layers} layers, ${day(item)}`),
+      h("div.turn-buttons", null, h("button.quiet.small", { type: "button", onclick: () => { this.box.close(); this.hooks.pull(v.off, `“${item.name}” is set up.`, v.push); } }, "Pull these"), this.#forget("recipes", item, () => el)));
     return el;
   }
 
@@ -137,7 +136,7 @@ export class Shelf {
   async record(dare, score, turn) {
     const key = `${dare.id} ${this.hooks.model()}`.slice(0, 120), best = (await this.records()).get(key);
     if (!beats(dare, score, best?.score)) return false;
-    await call("PUT", at("records", key), { score, off: turn.off.slice(0, 2000), question: turn.question });
+    await call("PUT", at("records", key), { score, off: turn.off.slice(0, 2000), push: turn.push ?? [], question: turn.question });
     return true;
   }
 
@@ -149,7 +148,7 @@ export class Shelf {
         return h("article.line", null, h("p.line-title", null, d.title, best ? h("span.stamp", null, `best: ${best.score} ${d.unit}`) : null), h("p", null, d.text),
           h("div.turn-buttons", null,
             h("button.quiet.small", { type: "button", onclick: () => { this.box.close(); this.hooks.dare(d); } }, "Take it on"),
-            best ? h("button.quiet.small", { type: "button", onclick: () => { this.box.close(); this.hooks.pull(best.off, "Your best is set up again."); } }, "Pull your best") : null));
+            best ? h("button.quiet.small", { type: "button", onclick: () => { this.box.close(); this.hooks.pull(best.off, "Your best is set up again.", best.push); } }, "Pull your best") : null));
       }))];
   }
 }

@@ -56,7 +56,8 @@ const total = (c) => Object.values(c).reduce((a, b) => a + b, 0);
 
 /** The dares that a finished comparison meets, with their scores. */
 export function met(turn, tree) {
-  if (!turn.normal?.end || !turn.changed?.end || turn.changed.end === "stopped" || turn.normal.end === "stopped") return [];
+  const whole = (side) => ["stop", "length"].includes(side?.end);
+  if (!whole(turn.normal) || !whole(turn.changed) || turn.push?.length) return [];
   const counts = OffSet.from(tree, turn.off).counts();
   return DARES.flatMap((dare) => {
     if (dare.ask && dare.ask !== turn.question.trim()) return [];
@@ -103,6 +104,14 @@ export function surprise(tree, chance = Math.random) {
       return { text: `Every fifth layer from layer ${l} on`, off };
     },
   ];
+  make.push(
+    () => { const [a, b] = some(count, 4); return { text: `The attention of layers ${a} to ${b} works the other way round`, off: [`L${a}-${b}.attn*-1`] }; },
+    () => { const [a, b] = some(count, 5); return { text: `The feed-forward part of layers ${a} to ${b} shouts: three times as strong`, off: [`L${a}-${b}.mlp*3`] }; },
+    () => {
+      const n = 1 + pick(count), at = pick(neurons), address = `L${n}.${experts ? "S." : ""}N${at}`;
+      return { text: `One neuron is stuck: ${address} says 20 on every word`, off: [`${address}=20`] };
+    },
+  );
   if (experts) make.push(() => {
     const a = pick(4) * 64;
     return { text: `Experts ${a} to ${a + 63} in every layer: a quarter of them`, off: [`L1-${count}.E${a}-${a + 63}`] };

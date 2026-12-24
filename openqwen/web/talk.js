@@ -9,6 +9,8 @@ export function partedAt(a, b) {
 
 export const textOf = (side) => (side?.tokens ?? []).filter((t) => !t.thinking).map((t) => t.text).join("");
 
+export const percent = (p) => (p >= 0.995 ? "over 99%" : p < 0.01 ? "under 1%" : `${Math.round(p * 100)}%`);
+
 const quote = (text) => `“${text.trim() || (text.includes("\n") ? "a new line" : "a space")}”`;
 
 /** One sentence that says what the switch did, from the two rows of tokens alone. */
@@ -16,11 +18,14 @@ export function verdict(turn) {
   const a = turn.normal?.tokens, b = turn.changed?.tokens;
   if (!a || !b || !turn.normal.end || !turn.changed.end) return "";
   const at = partedAt(a, b);
-  if (at === null) return "The same, word for word.";
+  const moved = Math.max(0, ...b.map((t) => t.shift ?? 0));
+  if (at === null) return `The same, word for word.${moved > 0 ? ` But underneath, up to ${percent(moved)} of the chances moved.` : ""}`;
   const start = at === 0 ? "Different from the first word" : `The same for ${at} ${at === 1 ? "token" : "tokens"}`;
   if (!b[at]) return `${start}, then the changed model stopped.`;
   if (!a[at]) return `${start}, then the changed model went on where the normal one stopped.`;
-  return `${start}${at === 0 ? ":" : ", then"} ${quote(a[at].text)} became ${quote(b[at].text)}.`;
+  const [, before, after] = turn.said?.normal ?? [];
+  const chance = before === undefined ? "" : ` ${quote(a[at].text)} had a chance of ${percent(before)}, and now ${percent(after)}.`;
+  return `${start}${at === 0 ? ":" : ", then"} ${quote(a[at].text)} became ${quote(b[at].text)}.${chance}`;
 }
 
 /** The turns that go to the model for a new question. When the talk goes on, it goes on with what was really said:
@@ -33,11 +38,6 @@ export function messagesFor(turns, question, goesOn) {
       })
     : [];
   return [...before, { role: "user", content: question }];
-}
-
-/** With the same words, the same settings and nothing out, the model says the same again. So a finished normal answer can be used twice. */
-export function normalKey(model, messages, settings) {
-  return JSON.stringify([model, messages, settings.max_tokens, settings.temperature, settings.seed, settings.thinking]);
 }
 
 /** Does a text say the same one to six words at least four times in a row? */

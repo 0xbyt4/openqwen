@@ -1,32 +1,52 @@
 // Addresses: L12, L12.attn.H3, L12.E37.N401, L10-14.attn, norm.last. Layers count from 1, everything else from 0.
+// Alone, an address means out. With an ending the part stays, but bent: L12.mlp*2, L12.attn*-1, L12.N401=8. And L12.E37.route is
+// the expert as a choice of the router.
 
 const R = "(\\d+)(?:-(\\d+))?";
 const FORM = new RegExp(
-  `^(?:L${R}(?:\\.(?:(attn)(?:\\.H${R})?|(mlp)|(ple)|norm\\.([\\w.]+)|(S)(?:\\.N${R})?|E${R}(?:\\.N${R})?|N${R}))?|norm\\.([\\w.]+))$`,
+  `^(?:L${R}(?:\\.(?:(attn)(?:\\.H${R})?|(mlp)|(ple)|norm\\.([\\w.]+)|(S)(?:\\.N${R})?|E${R}(?:\\.(?:N${R}|(route)))?|N${R}))?|norm\\.([\\w.]+))$`,
   "i",
 );
 
 /** Kinds: layer, attn, head, mlp, ple, norm, shared, sharedNeuron, expert, expertNeuron, neuron, last. */
 export function parse(text) {
-  const m = FORM.exec(text.trim());
+  const [, where, times, hold] = /^([^*=]+?)(?:\*(-?[\d.]+)|=(-?[\d.]+))?$/.exec(text.trim()) ?? [];
+  const p = where && place(where);
+  if (!p) return null;
+  if (hold !== undefined) return NEURON.has(p.kind) && Number.isFinite(Number(hold)) ? { ...p, hold: Number(hold) } : null;
+  if (times === undefined || Number(times) === 0) return p;
+  return p.kind !== "route" && Number.isFinite(Number(times)) ? { ...p, times: Number(times) } : null;
+}
+
+const NEURON = new Set(["neuron", "expertNeuron", "sharedNeuron"]);
+
+/** Is the part still there, but changed? */
+export const bent = (p) => p.times !== undefined || p.hold !== undefined || p.kind === "route";
+
+function place(text) {
+  const m = FORM.exec(text);
   if (!m) return null;
   const range = (at) => (m[at] === undefined ? null : [Number(m[at]), Number(m[at + 1] ?? m[at])]);
   const layers = range(1);
-  if (!layers) return { kind: "last", layers: null, name: m[18] };
+  if (!layers) return { kind: "last", layers: null, name: m[19] };
   if (m[3]) return m[4] === undefined ? { kind: "attn", layers } : { kind: "head", layers, a: range(4) };
   if (m[6]) return { kind: "mlp", layers };
   if (m[7]) return { kind: "ple", layers };
   if (m[8]) return { kind: "norm", layers, name: m[8] };
   if (m[9]) return m[10] === undefined ? { kind: "shared", layers } : { kind: "sharedNeuron", layers, a: range(10) };
+  if (m[16]) return { kind: "route", layers, a: range(12) };
   if (m[12] !== undefined)
     return m[14] === undefined ? { kind: "expert", layers, a: range(12) } : { kind: "expertNeuron", layers, a: range(12), b: range(14) };
-  if (m[16] !== undefined) return { kind: "neuron", layers, a: range(16) };
+  if (m[17] !== undefined) return { kind: "neuron", layers, a: range(17) };
   return { kind: "layer", layers };
 }
 
 const span = ([a, b]) => (a === b ? `${a}` : `${a}-${b}`);
 
-export function format(p) {
+export const format = (p) => where(p) + (p.hold !== undefined ? `=${p.hold}` : p.times !== undefined ? `*${p.times}` : "");
+
+/** The address without its ending. */
+export function where(p) {
   if (p.kind === "last") return `norm.${p.name}`;
   const L = `L${span(p.layers)}`;
   switch (p.kind) {
@@ -37,6 +57,7 @@ export function format(p) {
     case "shared": return `${L}.S`;
     case "sharedNeuron": return `${L}.S.N${span(p.a)}`;
     case "expert": return `${L}.E${span(p.a)}`;
+    case "route": return `${L}.E${span(p.a)}.route`;
     case "expertNeuron": return `${L}.E${span(p.a)}.N${span(p.b)}`;
     case "neuron": return `${L}.N${span(p.a)}`;
   }
@@ -51,16 +72,22 @@ export function room(p, layer) {
     case "ple": return layer.ple ? 1 : 0;
     case "norm": return layer.norms.includes(p.name) ? 1 : 0;
     case "shared": return layer.shared ? 1 : 0;
-    case "sharedNeuron": return layer.shared ? layer.neurons : 0;
-    case "expert": case "expertNeuron": return layer.mlp === "experts" ? layer.experts : 0;
+    case "sharedNeuron": return layer.shared ? layer.sharedNeurons : 0;
+    case "expert": case "expertNeuron": case "route": return layer.mlp === "experts" ? layer.experts : 0;
     case "neuron": return layer.mlp === "dense" ? layer.neurons : 0;
   }
   return 0;
 }
 
+/** The core counts all neurons of a layer together. Here `neurons` is what one expert has, or the whole dense part. */
+export const tidy = (tree) => ({
+  ...tree,
+  layers: tree.layers.map((l) => ({ ...l, neurons: l.expert_neurons || l.neurons, sharedNeurons: l.shared_neurons ?? 0 })),
+});
+
 const NAMES = {
   head: "head", ple: "n-gram part", norm: "norm of that name", shared: "shared expert", sharedNeuron: "shared expert",
-  expert: "experts", expertNeuron: "experts", neuron: "neurons straight in the layer: they are in its experts",
+  expert: "experts", expertNeuron: "experts", route: "experts", neuron: "neurons straight in the layer: they are in its experts",
 };
 
 /** What is wrong with a parsed address for this model, as a sentence, or null. A range of layers may skip layers without the part. */
@@ -74,7 +101,7 @@ export function problem(p, tree) {
   const where = layers.length > 1 ? "These layers have" : `Layer ${p.layers[0]} has`;
   if (most === 0) return `${where} no ${NAMES[p.kind]}.`;
   if (p.a && p.a[1] >= most) {
-    const what = { head: "heads", expert: "experts", expertNeuron: "experts" }[p.kind] ?? "neurons";
+    const what = { head: "heads", expert: "experts", expertNeuron: "experts", route: "experts" }[p.kind] ?? "neurons";
     return `${where} ${what} 0 to ${most - 1}.`;
   }
   if (p.b && p.b[1] >= layers[0].neurons) return `An expert has neurons 0 to ${layers[0].neurons - 1}.`;
@@ -126,12 +153,13 @@ export function about(p, tree) {
       : "Full attention: it looks back at the words so far and picks what it needs.";
     case "head": return `One of ${l.heads} heads. Each one reads the words so far in its own way.`;
     case "mlp": return l.mlp === "experts"
-      ? `The feed-forward part: ${l.experts} experts. A router sends each word to a few of them.`
+      ? `The feed-forward part: ${l.experts} experts. A router sends each word to ${l.chosen || "a few"} of them.`
       : `The feed-forward part: ${l.neurons.toLocaleString("en")} neurons work on each word by itself.`;
     case "expert": return `One of ${l.experts} experts, a small network of ${l.neurons} neurons. It works only when the router picks it.`;
     case "shared": return `The shared expert: ${l.neurons} neurons that work on every word.`;
     case "ple": return "The n-gram part: it looks up the last few words together in a large table.";
     case "norm": return "A norm: it evens out the size of the numbers. Pulled out, they pass as they are.";
+    case "route": return "The expert as a choice of the router. Closed, the router takes the next best one.";
     default: return "One neuron: a single number for each word. Pulled out, it is always 0.";
   }
 }

@@ -5,6 +5,12 @@ import { partedAt, verdict } from "./talk.js";
 
 export const some = (off, n = 3) => (off.length <= n ? off.join(", ") : `${off.slice(0, n).join(", ")} and ${off.length - n} more`);
 
+/** What was done to the model for a changed answer, in short: "without L12.attn, with L3.mlp*2, pushed at L9". */
+export function what({ off, push = [] }) {
+  const bends = off.filter((a) => /[*=]|route$/.test(a)), out = off.filter((a) => !bends.includes(a));
+  return [out.length && `without ${some(out)}`, bends.length && `with ${some(bends)}`, push.length && `pushed at ${push.map((p) => `L${p.layer}`).join(", ")}`].filter(Boolean).join(", ");
+}
+
 const ENDS = { length: "Cut at the longest answer that you allow.", stopped: "Stopped." };
 
 export class TurnView {
@@ -19,7 +25,7 @@ export class TurnView {
     this.buttons = h("div.turn-buttons", { hidden: true },
       h("button.quiet.small", { type: "button", onclick: () => hooks.keep(turn) }, "Keep as an oddity"),
       h("button.quiet.small", { type: "button", onclick: () => hooks.again(turn) }, "Ask again"),
-      turn.off.length ? h("button.quiet.small", { type: "button", title: "Pull out the same parts as in this answer.", onclick: () => hooks.pull(turn) }, "Pull the same") : null);
+      turn.off.length || turn.push?.length ? h("button.quiet.small", { type: "button", title: "Pull out the same parts as in this answer.", onclick: () => hooks.pull(turn) }, "Pull the same") : null);
     this.el = h("article.turn", null, h("h2", null, turn.question), turn.note ? h("p.turn-note", null, turn.note) : null,
       this.answers, this.verdict, this.stamps, this.buttons);
     for (const side of ["normal", "changed"]) if (turn[side]) this.#side(side);
@@ -30,8 +36,8 @@ export class TurnView {
   #side(side) {
     const { turn } = this;
     const title = side === "normal"
-      ? h("h3", null, "Normal", turn.reused ? h("span", { title: "The same question with the same settings: the model would say the same, so it was not asked twice." }, "from before") : null)
-      : h("h3.changed", null, "Changed", h("span", { title: turn.off.join(", ").slice(0, 2000) }, `without ${some(turn.off)}`));
+      ? h("h3", null, "Normal", null)
+      : h("h3.changed", null, "Changed", h("span", { title: turn.off.join(", ").slice(0, 2000) }, what(turn)));
     const thought = h("p.thought"), text = h("p.text"), end = h("p.end");
     const box = h(`div.answer.${side}`, { tabIndex: 0, role: "group", "aria-label": `${side === "normal" ? "Normal" : "Changed"} answer. Left and right walk through its words, Enter looks inside.` }, title, thought, text, end);
     const el = (e) => (e.target.dataset?.i === undefined ? null : e.target);
@@ -66,7 +72,7 @@ export class TurnView {
     }
     view.box.classList.toggle("waiting", !data.end && !data.tokens.length);
     view.box.classList.toggle("running", !data.end);
-    if (data.end) view.end.textContent = data.tokens.length ? ENDS[data.end] ?? "" : data.end === "stopped" ? "Stopped." : "It said nothing at all.";
+    if (data.end) view.end.textContent = data.wrong ?? (data.tokens.length ? ENDS[data.end] ?? "" : data.end === "stopped" ? "Stopped." : "It said nothing at all.");
     if (side === "changed" && this.turn.normal) this.mark();
   }
 

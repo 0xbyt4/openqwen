@@ -26,6 +26,7 @@ export class FindBox {
   busy(is) { if (this.button) this.button.disabled = is; }
 
   #open() {
+    this.hooks.opened();
     this.box.hidden = false;
     $("find").setAttribute("aria-expanded", "true");
     const kind = KINDS[this.kind];
@@ -69,7 +70,7 @@ export class FindBox {
         bar.style.width = `${(Math.abs(n.value) / most) * 60}px`;
         return h("li", null, h("button.peg", { type: "button", "data-n": n.address, "aria-label": `Pull out ${n.address}`, onclick: () => this.hooks.toggle(n.address, !this.hooks.off().has(parse(n.address))) }),
           h("button.mono.link", { type: "button", title: "Show it in its layer", onclick: () => this.hooks.go(n.address) }, n.address), bar,
-          h("span.faint", null, Number(n.value).toFixed(2)), n.token ? h("span.word", null, n.token.trim() || "space") : null);
+          h("span.faint", { title: n.lift ? `${n.lift} times more than on ordinary text` : "" }, Number(n.value).toFixed(2)), n.token ? h("span.word", { title: n.around ? `… ${n.around.join("")} …` : "" }, n.token.trim() || "space") : null);
       })),
       note ? h("p.faint", null, note) : "");
     this.mark();

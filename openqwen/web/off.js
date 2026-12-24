@@ -1,6 +1,6 @@
 // The set of parts that are out. It keeps ranges, so that a million neurons cost no more than a few numbers.
 
-import { format, parse, problem, room } from "./address.js";
+import { bent, format, parse, problem, room, where } from "./address.js";
 
 /** Sorted ranges of whole numbers that do not touch. */
 export class Ranges {
@@ -10,6 +10,7 @@ export class Ranges {
   covers(a, b) { return this.list.some(([x, y]) => x <= a && b <= y); }
   overlap(a, b) { return this.list.reduce((sum, [x, y]) => sum + Math.max(0, Math.min(b, y) - Math.max(a, x) + 1), 0); }
   add(a, b) {
+    this.text = null;
     const next = [];
     for (const [x, y] of this.list) {
       if (y < a - 1 || x > b + 1) next.push([x, y]);
@@ -19,12 +20,14 @@ export class Ranges {
     this.list = next.sort((p, q) => p[0] - q[0]);
   }
   remove(a, b) {
+    this.text = null;
     this.list = this.list.flatMap(([x, y]) => {
       const left = [x, Math.min(y, a - 1)], right = [Math.max(x, b + 1), y];
       return [left, right].filter(([p, q]) => p <= q);
     });
   }
-  key() { return this.list.map((r) => r.join("-")).join(","); }
+  copy() { return Object.assign(new Ranges(this.list.map((r) => [...r])), { text: this.text }); }
+  key() { return (this.text ??= this.list.map((r) => r.join("-")).join(",")); }
 }
 
 const NUMBERED = { head: "heads", expert: "experts", neuron: "neurons", sharedNeuron: "sharedNeurons" };
@@ -41,6 +44,7 @@ export class OffSet {
     this.tree = tree;
     this.layers = tree.layers.map(empty);
     this.last = new Set();
+    this.bends = new Map(); // address without its ending -> the parsed address, for parts that stay but are changed
   }
 
   static from(tree, addresses) {
@@ -61,6 +65,9 @@ export class OffSet {
 
   /** Pull a part out, or put it back. Layers of the range that have no such part are passed over. */
   set(p, out) {
+    this.known = null;
+    if (bent(p)) return void this.bends[out ? "set" : "delete"](where(p), p);
+    this.bends.delete(where(p));
     if (p.kind === "last") return void this.last[out ? "add" : "delete"](p.name);
     for (let n = p.layers[0]; n <= p.layers[1]; n++) {
       const have = room(p, this.tree.layers[n - 1]);
@@ -70,9 +77,12 @@ export class OffSet {
       const [a, b] = p.a ? [p.a[0], Math.min(p.a[1], have - 1)] : [];
       if (p.kind in NUMBERED) mine[NUMBERED[p.kind]][act](a, b);
       else if (p.kind === "expertNeuron") {
+        const done = new Map(); // experts that were alike stay alike: work it out once and copy
         for (let e = a; e <= b; e++) {
-          const r = mine.expertNeurons.get(e) ?? new Ranges();
-          r[act](...p.b);
+          const old = mine.expertNeurons.get(e) ?? new Ranges(), key = old.key();
+          let r = done.get(key);
+          if (r) r = r.copy();
+          else { old[act](...p.b); old.key(); done.set(key, r = old); }
           if (r.list.length) mine.expertNeurons.set(e, r);
           else mine.expertNeurons.delete(e);
         }
@@ -81,8 +91,20 @@ export class OffSet {
     }
   }
 
-  /** Is this very part out, all of it? */
+  /** How a part is bent, as an ending such as "*2", or null. */
+  bentAt(p) {
+    if (!this.bends.size) return null;
+    const over = (mine, asked) => !mine || (asked && mine[0] <= asked[0] && asked[1] <= mine[1]);
+    for (const b of this.bends.values()) {
+      const same = b.kind === p.kind || (b.kind === "route" && p.kind === "expert");
+      if (same && b.name === p.name && over(b.layers, p.layers) && over(b.a, p.a) && over(b.b, p.b)) return format(b).slice(where(b).length) || "closed to the router";
+    }
+    return null;
+  }
+
+  /** Is this very part out, all of it? For a bent address: is it bent in this very way? */
   has(p) {
+    if (bent(p)) { const mine = this.bends.get(where(p)); return Boolean(mine) && format(mine) === format(p); }
     if (p.kind === "last") return this.last.has(p.name);
     let any = false;
     for (let n = p.layers[0]; n <= p.layers[1]; n++) {
@@ -119,7 +141,9 @@ export class OffSet {
   }
 
   /** The shortest list of addresses that says the same. Neighbouring layers with the same thing out become one address. */
-  list() {
+  list() { return [...(this.known ??= this.#list())]; }
+
+  #list() {
     const open = new Map(), done = [];
     this.layers.forEach((mine, i) => {
       const n = i + 1, here = this.#ofLayer(mine);
@@ -132,7 +156,7 @@ export class OffSet {
     });
     done.push(...open.values());
     done.sort((p, q) => p.layers[0] - q.layers[0]);
-    return [...done.map(format), ...[...this.last].map((name) => `norm.${name}`)];
+    return [...done.map(format), ...[...this.last].map((name) => `norm.${name}`), ...[...this.bends.values()].map(format)];
   }
 
   #ofLayer(mine) {
@@ -154,7 +178,7 @@ export class OffSet {
 
   /** How many of each kind were pulled out, as they were pulled: a layer is one layer, not its thousand neurons. */
   counts() {
-    const c = { layer: 0, attn: 0, mlp: 0, ple: 0, shared: 0, norm: this.last.size, head: 0, expert: 0, neuron: 0 };
+    const c = { layer: 0, attn: 0, mlp: 0, ple: 0, shared: 0, norm: this.last.size, head: 0, expert: 0, neuron: 0, bent: this.bends.size };
     for (const mine of this.layers) {
       for (const f of mine.flags) c[f]++;
       c.norm += mine.norms.size;
@@ -172,12 +196,21 @@ export class OffSet {
 const WORDS = {
   layer: ["layer", "layers"], attn: ["attention part", "attention parts"], mlp: ["feed-forward part", "feed-forward parts"],
   ple: ["n-gram part", "n-gram parts"], shared: ["shared expert", "shared experts"], norm: ["norm", "norms"],
-  head: ["head", "heads"], expert: ["expert", "experts"], neuron: ["neuron", "neurons"],
+  head: ["head", "heads"], expert: ["expert", "experts"], neuron: ["neuron", "neurons"], bent: ["bent part", "bent parts"],
 };
 
+/** "Out: 2 layers. Bent: 1 part. Pushed: 1 time." for the line above the sheet. */
+export function sum(off, pushes) {
+  const { bent: bends, ...out } = off.counts(), parts = [];
+  if (Object.values(out).some(Boolean)) parts.push(`Out: ${inWords(off, false)}`);
+  if (bends) parts.push(`Bent: ${bends}`);
+  if (pushes) parts.push(`Pushed: ${pushes}`);
+  return parts.join(". ");
+}
+
 /** "2 layers, 14 heads and 512 neurons", or "nothing". */
-export function inWords(off) {
-  const parts = Object.entries(off.counts()).filter(([, n]) => n)
+export function inWords(off, bends = true) {
+  const parts = Object.entries(off.counts()).filter(([kind, n]) => n && (bends || kind !== "bent"))
     .map(([kind, n]) => `${n.toLocaleString("en")} ${WORDS[kind][n === 1 ? 0 : 1]}`);
   if (!parts.length) return "nothing";
   return parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`;

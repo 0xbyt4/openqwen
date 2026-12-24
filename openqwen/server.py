@@ -3,6 +3,7 @@
 import json
 import mimetypes
 import multiprocessing
+import sys
 import threading
 import time
 from collections.abc import Iterator
@@ -68,7 +69,10 @@ def describe(folder: Path) -> Folder:
         config = json.loads((folder / "config.json").read_text("utf-8"))
         kind = str(config.get("model_type", "unknown"))
         size = sum(p.stat().st_size for p in folder.glob("*.safetensors"))
-        return Folder(folder, folder.name, kind, memory.need(folder), size)
+        from openqwen.load import TYPES  # not needed for the stand-in, and MLX comes with it
+
+        problem = None if kind in TYPES else f"openqwen cannot open the type {kind}. It knows {', '.join(TYPES)}."
+        return Folder(folder, folder.name, kind, memory.need(folder), size, problem)
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         return Folder(folder, folder.name, "unknown", 0, 0, f"Its files cannot be read: {error}")
 
@@ -84,7 +88,8 @@ class Model:
     tree: dict | None = None
     message: str = ""
     process: multiprocessing.process.BaseProcess | None = None
-    lock: threading.RLock = field(default_factory=threading.RLock)
+    lock: threading.Condition = field(default_factory=threading.Condition)
+    job: str = ""  # what is running
 
     def load(self, folder: Folder) -> None:
         with self.lock:
@@ -141,13 +146,15 @@ class Model:
     def ask(self, job: dict) -> Iterator[dict | None]:
         """Send one job and give its messages as they come; None about once a second while there is nothing to tell."""
         with self.lock:
+            # The page asks what a neuron does by itself, while the person looks around. Their question must not be refused for it.
+            self.lock.wait_for(lambda: self.state != "running" or self.job not in ("neuron", "look"), timeout=60)
             if self.state == "loading":
                 raise Refused("The model is still loading.")
             if self.state == "running":
                 raise Refused("The model is still at work. Stop it first.")
             if self.state == "empty":
                 raise Refused("No model is loaded.")
-            self.state, pipe = "running", self.pipe
+            self.state, self.job, pipe = "running", job["op"], self.pipe
             pipe.send(job)
         messages = self._messages(pipe)
         next(messages)  # from here on, closing it frees the model, even when nobody ever reads a message
@@ -190,6 +197,7 @@ class Model:
         with self.lock:
             if pipe is self.pipe and self.state == "running":
                 self.state = "ready"
+            self.lock.notify_all()
 
     def answer(self, job: dict) -> object:
         """A job with one answer."""
@@ -277,6 +285,22 @@ def number(value: object, low: float, high: float, otherwise: float) -> float:
     return min(high, max(low, value))
 
 
+def pushes(given: object) -> list[dict]:
+    """Differences between two texts that are added at a layer. The core checks the layer."""
+    good = isinstance(given, list) and len(given) <= 20 and all(isinstance(p, dict) for p in given)
+    if not good or not all(type(p.get("layer")) is int for p in given):
+        raise Refused("'push' must be a list of pushes with a layer and two texts.", 400)
+    return [
+        {
+            "layer": p["layer"],
+            "from": text_of(p, "from", 4000),
+            "to": text_of(p, "to", 4000),
+            "strength": float(number(p.get("strength"), -1000, 1000, 1)),
+        }
+        for p in given
+    ]
+
+
 def run_job(body: dict) -> dict:
     messages = body.get("messages")
     good = isinstance(messages, list) and 0 < len(messages) <= 400
@@ -291,6 +315,7 @@ def run_job(body: dict) -> dict:
         "temperature": float(number(given.get("temperature"), 0, 2, 0)),
         "seed": int(number(given.get("seed"), 0, 2**31 - 1, 0)),
         "thinking": given.get("thinking") is True,
+        "push": pushes(given.get("push", [])),
     }
     turns = [{"role": m["role"], "content": m["content"]} for m in messages]
     compare = body.get("compare") is True
@@ -510,6 +535,11 @@ def event_line(event: dict) -> str:
 class Server(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
+
+    def handle_error(self, request: object, client_address: object) -> None:
+        """A browser that goes away in the middle is no fault. Anything else is shown."""
+        if not isinstance(sys.exception(), ConnectionError):
+            super().handle_error(request, client_address)
 
 
 def serve(app: App, port: int) -> Server:
