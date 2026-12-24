@@ -169,7 +169,6 @@ class WhenTest(unittest.TestCase):
         """The mark that ends the thought is chosen by the changed model, the word after it by the normal one."""
         lab = self.lab_of(tiny.qwen4())
         prompt = PROMPT[:-1]
-        end = by_hand(tiny.qwen4(), {}, prompt=prompt)[0]
         model = tiny.qwen4()
         layer = model.model.layers[3]
         kept = dict(tiny.nn.utils.tree_flatten(layer.parameters()))
@@ -199,7 +198,7 @@ class WhenTest(unittest.TestCase):
                     said, chances, _ = scores(lab, [f"{off}@4-8"])
                     model, points = lab.language_model, lab.points
                     model._position_ids = model._rope_deltas = None
-                    cache, ids, differs = model.make_cache(), PROMPT, False
+                    cache, ids = model.make_cache(), PROMPT
                     for i in range(12):
                         with points.listening(*(Switches([off], points).pairs if 3 <= i < 8 else ())):
                             out = model(mx.array([ids]), cache=cache, logits_to_keep=1).logits[0, -1]
