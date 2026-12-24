@@ -1,5 +1,7 @@
 """What to ask with what switched off. A plan is a function: from the answers that are already there to a row of jobs."""
 
+import random
+
 from tools.questions import OPEN, RIGHT, SPECIAL, kinds, room, rule_of
 
 HUMAN = OPEN["day"] + OPEN["life"] + OPEN["self"]  # who speaks: a machine or a person?
@@ -51,6 +53,14 @@ def atlas(before):
     """The small model: every layer, its attention and its feed-forward part, one at a time. Needs the plan `normal` first."""
     questions = right_when_whole(before) + [q for name in ("day", "life", "self") for q in OPEN[name][:4]]
     return ask(questions, *([f"L{n}{part}"] for part in (".mlp", ".attn", "") for n in range(1, SMALL + 1)))
+
+
+def elsewhere(before):
+    """Is it these eleven layers or any eleven? The same count in other rows, and drawn by lot, on questions with a right answer."""
+    rows = [f"L{a}-{a + 10}.mlp" for a in (1, 5, 8, 12, 15, 20, 25, 30)] + ["L10-20.attn", "L10-20.mlp"]
+    drawn = [sorted(random.Random(seed).sample(range(1, BIG + 1), 11)) for seed in range(4)]
+    asks = [a for kind in ("facts", "sums", "counting", "spelling") for a, _ in RIGHT[kind]]
+    return ask(asks, *([r] for r in rows), *([f"L{n}.mlp" for n in some] for some in drawn))
 
 
 FEW = [ask for rows in RIGHT.values() for ask, _ in rows[:3]]
@@ -152,7 +162,51 @@ def push(before):
     )
 
 
+def small_windows(before):
+    """The small model without five feed-forward parts or attentions in a row: who does it say it is?"""
+    rows = [f"L{a}-{a + 4}.{part}" for part in ("mlp", "attn") for a in range(1, SMALL - 3, 3)]
+    return ask(HUMAN, *([r] for r in rows), ["L6-12.mlp"]) + lucky(OPEN["day"] + OPEN["life"], [], ["L6-12.mlp"])
+
+
+def small_odd(before):
+    """Recipes that might be funny on the small model."""
+    sets = [
+        ["L12.mlp*-1"],
+        ["L6.mlp*3"],
+        ["L12.mlp*3"],
+        ["L18.mlp*3"],
+        ["L8-12.mlp*2"],
+        ["L14-18.mlp*2"],
+        ["L20-24.mlp*2"],
+        ["L8-12.attn*2"],
+        ["L6-12.mlp*0.5"],
+        ["L12.attn"],
+        ["L5.mlp"],
+        ["L12-14"],
+        ["L10-16.attn"],
+        ["L16-18"],
+        ["L1-24.attn.H0"],
+        ["L1-24.attn.H4-7"],
+    ]
+    return ask(ODD, *sets)
+
+
+def small_push(before):
+    asks = [
+        "Tell me about your day in two sentences.",
+        "Who are you?",
+        "What is love?",
+        "What is the capital of France?",
+        "Tell me a joke.",
+    ]
+    return pushed((10, 14), (1, 1.5), asks)
+
+
 PLANS = {
+    "small_windows": small_windows,
+    "small_odd": small_odd,
+    "small_push": small_push,
+    "elsewhere": elsewhere,
     "blocks": blocks,
     "single": single,
     "experts": experts,

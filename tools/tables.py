@@ -27,6 +27,7 @@ def name_of(row):
 
 def table(rows, heat=0):
     """name -> {kind: (right, asked)}, and under `marks` {kind: {mark: count, "of": asked}}"""
+    rows = list({(r["ask"], name_of(r), r.get("heat", 0), r.get("seed", 0)): r for r in rows}.values())  # asked twice: the later one
     whole = {r["ask"] for r in rows if name_of(r) == "whole" and not r.get("heat") and rule_of(r["ask"]) and rule_of(r["ask"])(r["said"])}
     out = {}
     for r in rows:

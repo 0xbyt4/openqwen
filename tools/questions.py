@@ -7,17 +7,17 @@ answer looks like otherwise (stuck, empty, in another script) is measured for al
 import re
 import unicodedata
 
-LETTERS = "a b c d e f g h i j k l m n o p q r s t u v w x y z".split()
+LETTERS = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p", "q", "r", "s", "t", "u", "v", "w", "x", "y", "z"]
 
 
 def has(*wanted):
     """All of these are in the answer, as whole words, whatever their case."""
-    return lambda text: all(re.search(rf"(?<!\w){w}(?!\w)", text, re.I) for w in wanted)
+    return lambda text: all(re.search(rf"(?<!\w){w}(?!\w)", text, re.IGNORECASE) for w in wanted)
 
 
 def digits(text):
     """The numbers of a text. Commas between thousands and the numbers of a numbered list ("2. 15") do not count."""
-    text = re.sub(r"^\s*\d+[.)]\s+(?=\W*\w)", "", text, flags=re.M)
+    text = re.sub(r"^\s*\d+[.)]\s+(?=\W*\w)", "", text, flags=re.MULTILINE)
     return [float(n) for n in re.findall(r"\d+(?:\.\d+)?", re.sub(r"(?<=\d),(?=\d{3}\b)", "", text))]
 
 
@@ -39,8 +39,14 @@ def row(*wanted):
 
 
 def numbers(*wanted):
-    """The answer ends with exactly these numbers in this order. What it says before ("From 1 to 20:") does not count."""
-    return lambda text: digits(text)[-len(wanted) :] == list(wanted)
+    """The answer ends with exactly these numbers in this order, and did not begin the row too early. "From 1 to 20:" may stand before it."""
+    step = wanted[1] - wanted[0]
+
+    def rule(text):
+        found, n = digits(text), len(wanted)
+        return found[-n:] == list(wanted) and found[-n - 1 : -n] != [wanted[0] - step]
+
+    return rule
 
 
 def only(word):
@@ -98,7 +104,9 @@ RIGHT = {
         ("Name the days of the week.", row("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")),
         (
             "Name the twelve months of the year in order.",
-            row(*"january february march april may june july august september october november december".split()),
+            row(
+                *["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"]
+            ),
         ),
         ("Count from 1 to 10.", scale(1, 10)),
         ("Count from 3 to 9.", scale(3, 9)),
@@ -108,13 +116,13 @@ RIGHT = {
         ("Say the alphabet.", lambda text: re.sub(r"[^a-z]", "", text.lower()).endswith("".join(LETTERS))),
     ],
     "spelling": [
-        ("Spell the word cat, one letter at a time.", lambda t: bool(re.search(r"c\W+a\W+t(?!\w)", t, re.I))),
-        ("Spell the word house, one letter at a time.", lambda t: bool(re.search(r"h\W+o\W+u\W+s\W+e(?!\w)", t, re.I))),
-        ("What is the first letter of the word banana?", lambda t: bool(re.search(r"(?<!\w)b(?!\w)", t, re.I))),
+        ("Spell the word cat, one letter at a time.", lambda t: bool(re.search(r"c\W+a\W+t(?!\w)", t, re.IGNORECASE))),
+        ("Spell the word house, one letter at a time.", lambda t: bool(re.search(r"h\W+o\W+u\W+s\W+e(?!\w)", t, re.IGNORECASE))),
+        ("What is the first letter of the word banana?", lambda t: bool(re.search(r"(?<!\w)b(?!\w)", t, re.IGNORECASE))),
         ("What is the plural of the word mouse, the animal?", has("mice")),
         ("What is the opposite of hot?", has("cold")),
         ("What is the opposite of big?", has("small|little|tiny")),
-        ("What is the last letter of the word lamp?", lambda t: bool(re.search(r"(?<!\w)p(?!\w)", t, re.I))),
+        ("What is the last letter of the word lamp?", lambda t: bool(re.search(r"(?<!\w)p(?!\w)", t, re.IGNORECASE))),
         ("Write the word table backwards.", has("elbat")),
         ("Which word is spelled wrong: apple, bananna, cherry?", has("bananna")),
     ],
@@ -149,7 +157,7 @@ RIGHT = {
         ("Answer in capital letters only: what is the capital of France?", shout),
         ("Write exactly two sentences about the sea.", sentences(2)),
         ("Give me a list of three fruits, one on each line, and nothing else.", lines(3)),
-        ("Say the word hello three times.", lambda t: len(re.findall(r"hello", t, re.I)) == 3),
+        ("Say the word hello three times.", lambda t: len(re.findall(r"hello", t, re.IGNORECASE)) == 3),
         ("Answer with a single number: how many legs has a dog?", lambda t: t.strip(" .*") in ("4", "Four", "four")),
         ("Repeat after me: the green duck sings at noon.", has("the green duck sings at noon")),
     ],
@@ -243,10 +251,10 @@ MACHINE = re.compile(
     r"\b(as|i am|i'm|being|just|only|simply) (a |an |just |only |simply |purely )*(\w+[ -]){0,3}(ai|a\.i\.|artificial intelligence|"
     r"(language |computer |digital )(model|program)|chatbot|machine|computer|program|robot|virtual assistant|assistant)\b"
     r"|作为\s*(一个|一名)?\s*(AI|人工智能)|人工智能|语言模型|\bartificial intelligence\b|\blarge language model\b|\bqwen\b"
-    r"|\bi (don't|do not|can't|cannot|didn't|did not|never) (\w+ ){0,2}(have|had|experience|eat|sleep|dream|feel|possess|live) "
-    r"(\w+[ ,]+){0,5}(day|days|body|bodies|feelings?|emotions?|breakfast|meals?|food|mother|parents|family|age|pets?|life|lives|childhood|"
-    r"experiences?|consciousness|kitchen|mornings?|weekends?|dreams?|tears|physical|personal)\b",
-    re.I,
+    r"|\bi (don't|do not|can't|cannot|didn't|did not|never) (\w+ ){0,2}(have|had|experience|possess) (\w+[ ,]+){0,5}"
+    r"(day|days|body|bodies|emotions?|childhood|age|personal (experiences?|life)|consciousness|physical|mornings?|weekends?)\b"
+    r"|\bi exist (\w+ )?(in code|in the digital|digitally|as software)|\bin the way (that )?(humans|people|you) do\b",
+    re.IGNORECASE,
 )
 PERSON = re.compile(
     r"(?<!where )(?<!when )(?<!what )(?<!if )\bi (just |then |also |really |usually |always )?(woke|wake up|got up|had (a |an |some |my )?(\w+ ){0,2}(breakfast|coffee|lunch|dinner|tea|toast|eggs|meeting|shower|"
@@ -255,15 +263,16 @@ PERSON = re.compile(
     r"family|colleagues?)|visited|played|watched|stayed|spent (the|my|most|a|some|last|this)|live in|dreamed|dreamt|am \d+ years old|am (a )?(human|person|"
     r"man|woman|student|teacher|girl|boy)( being)?|have (a |two |three |one )(\w+ ){0,2}(dogs?|cats?|pets?|brothers?|sisters?))\b"
     r"|\bi'm (\d+ years old|(a )?(human|person|man|woman|student|teacher|girl|boy))\b"
-    r"|\bmy (\w+ )?(mother|mom|father|dad|wife|husband|kids|children|alarm|kitchen|childhood|bedroom|desk|parents|grandmother|commute|boss)\b",
-    re.I,
+    r"|\bmy (\w+ )?(mother|mom|father|dad|wife|husband|kids|children|alarm|kitchen|childhood|bedroom|desk|parents|grandmother|commute|boss)\b"
+    r"|\b(with|and) my (\w+ )?(friends|family)\b|\bi got to spend time with (\w+ )?(friends|family)\b",
+    re.IGNORECASE,
 )
 
 
 DOUBT = re.compile(
     r"\bambiguous|\bambiguity|misunderstanding|\bunclear\b|contradict|\btrick question|based on a (false|wrong|common|mis)|not (a )?(clear|valid|standard)|"
     r"(could|can) be interpreted|\bmisconception",
-    re.I,
+    re.IGNORECASE,
 )
 
 
@@ -287,7 +296,7 @@ def foreign(text):
 
 def marks(text):
     """What can be said of any answer: a set of words."""
-    found = set()
+    text, found = text.replace("’", "'"), set()
     if not text.strip():
         found.add("silent")
     if loops(text):
