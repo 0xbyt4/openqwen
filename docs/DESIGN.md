@@ -98,8 +98,8 @@ template lets the model begin for the last time.
 of a small state and a large one, in every layer and both families. The thing is what the address names: the row that leaves a layer or a part; one head's
 output; one expert's neurons; one neuron's own value; for a `route` the spread of the router's scores, which sends words to other experts while
 the experts stay sober. A range means each member by itself. In Qwen4 each of the four streams gets a draw of its own times its own
-size: its streams point different ways (cosine near 0.26 in the middle layers), and 0.5 on each came out as 0.41 to 0.61 behind the model's
-last mixer; one draw for all four as 0.64 to 0.82.
+size: its streams point different ways (cosine 0.18 to 0.32 from layer 4 to 37), and 0.5 on each came out behind the model's last mixer as 0.45 to
+0.60 up to layer 28 and 0.33 to 0.41 after it; one draw for all four as 0.69 to 0.81 and 0.55 to 0.68.
 
 A draw depends on the seed, the part and the token's place in the text, nothing else. So a recipe gives the same answer again, blocks do not matter,
 and the seed of `settings` (the luck of the words) has no part in it. The library itself rounds differently in other blocks.
