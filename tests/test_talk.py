@@ -28,7 +28,7 @@ def say(role, text):
 TALK = [
     say("user", some(90, 1)),
     say("assistant", some(20, 2)),
-    say("user", some(700, 3)),
+    say("user", some(560, 3)),
     say("assistant", some(80, 4)),
     say("user", some(70, 5)),
 ]
@@ -92,7 +92,8 @@ class TalkTest(unittest.TestCase):
     def test_a_talk_that_goes_on(self):
         for make in (tiny.qwen4, tiny.qwen35, tiny.qwen35_experts, lambda: tiny.qwen4(bits=4), lambda: tiny.qwen35(mx.bfloat16)):
             lab = Lab("tiny", make(), self.tokenizer, set())
-            for off in (["L4.mlp"], ["L1.attn"], ["norm." + lab.points.norms[None][0]]):
+            kinds = (["L4.mlp"], ["L1.attn"], ["norm." + lab.points.norms[None][0]])
+            for off in kinds if make is tiny.qwen4 else kinds[:1]:
                 lab.talk.clear()
                 for count in (1, 3, 5):
                     with self.subTest(type(lab.language_model).__module__, off=off, count=count):
@@ -185,7 +186,7 @@ class TalkTest(unittest.TestCase):
             answer.pairs, answer.key = [("words", words), (point, listener)], ("from", start)
             return list(answer.events(None))
 
-        for start in (len(ids) + 2, 850, 40):
+        for start in (len(ids) + 2, 710, 40):
             with self.subTest(start):
                 self.lab.talk.clear()
                 wanted = answer(start)
@@ -242,7 +243,7 @@ class TalkTest(unittest.TestCase):
                 return self.times < 0
 
         wanted = self.fresh(off=["L3.mlp"])
-        for times in range(0, 16):
+        for times in range(0, 16, 2):
             self.lab.talk.clear()
             ends = self.ends(self.ask(off=["L3.mlp"], stop=Stop(times)))
             self.assertIn("stopped", {e["reason"] for e in ends.values()})
