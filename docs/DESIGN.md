@@ -47,15 +47,70 @@ There the shares of the other experts change too. Both are worth having; at leas
 |---|---|
 | `L12.mlp*2`, `L12.attn*-1`, `L12.N401*10` | what the part adds, times a number: stronger, weaker, turned round. `*0` is off |
 | `L12.N401=8` | the neuron holds this value on every word (neurons only) |
+| `L12~0.5`, `L12.attn~1`, `L12~0.5#7` | noise, 0.5 or 1 times as large as the thing itself, drawn with the seed 7 (no number: 0) |
 
 For a layer and a norm the number stretches the step from what comes in to what goes out. Factors on one part multiply. Off always wins.
+Noise comes after factors and held values: a neuron that holds 8 trembles round 8.
+
+**Only for a time.** After all of this an address can say when. Without a time it is always at work.
+
+| Time | At work |
+|---|---|
+| `L12.attn@read` | while the model reads the prompt |
+| `L12.attn@think` | while it thinks |
+| `L12.attn@answer` | in the answer |
+| `L12.attn@10-` | from the 10th word of the answer on |
+| `L12.attn@10-20`, `L12.attn@10` | on the words 10 to 20; on the 10th alone |
+| `L12.attn@think10-` | the same, counted in the thought |
+
+Two times are two addresses: `["L12@read", "L12@30-"]`. On each word the model is exactly the one with the switches of that word: factors multiply, and off
+wins, where their times meet.
+
+The whole grammar:
+
+```
+address = where [ "*" number | "=" number | "~" size [ "#" seed ] ] [ "@" time ]
+time    = "read" | "think" | "answer" | [ "think" | "answer" ] words
+words   = n | n "-" | n "-" m | "-" m           n, m from 1 on, n <= m
+seed    = up to 9 digits                        size = a number from 0 on
+```
+
+`check` gives one normal form: numbers as short as they are (`0.50` is `0.5`, six digits at most), no `#0`, no word `answer` before numbers (`@answer10-` is
+`@10-`), `@1-` is `@answer`, `@think1-` is `@think`, `@-20` is `@1-20`, `@7-7` is `@7`. Only `*0` is written as off. A route can be off or
+have noise, nothing else.
+
+**Which word a border belongs to.** The model takes one step for each token that it reads, and each step after the prompt's last token chooses a
+word. **A step belongs to the word that it chooses.**
+- The first word of the answer is chosen by the step that reads the prompt's last token. So that step belongs to the answer (or to the thought, if the
+  prompt ends inside one), and `@read` is all of the prompt but its last token.
+- `</think>` is the last word of the thought: that the model stops thinking is decided while it thinks. The first word after it is
+  word 1 of the answer. A `<think>` that the model says in its answer is a word of the answer.
+- Words are tokens, blank ones and marks too. A token event has `"when": "@5"` or `"@think17"`, so nobody has to count.
+- What was said earlier in the talk is part of the prompt, so it is read.
+- A prompt is read in blocks. A border inside a block cuts it by a mask, not by reading it in two: nothing is rounded otherwise before the border.
+- Qwen4's sparse attention sums up four tokens at a time. Its norm `self_attn.indexer.k_layernorm` works on such a sum in the step that makes it.
+- The n-gram part keeps its last few outputs. Off from word n on, it adds nothing from word n on; what it kept is not used.
+
+A later look at an answer gets the tokens alone. The borders are found again: the prompt is one that ran before, or it ends where the chat
+template lets the model begin for the last time.
+
+**What noise is.** Normal numbers, times the size, times the root mean square of the thing itself on that word. So `~0.5` is the same share
+of a small state and a large one, in every layer and both families. The thing is what the address names: the row that leaves a layer or a part; one head's
+output; one expert's neurons; one neuron's own value; for a `route` the spread of the router's scores, which sends words to other experts while
+the experts stay sober. A range means each member by itself. In Qwen4 each of the four streams gets a draw of its own times its own
+size: its streams point different ways (cosine near 0.26 in the middle layers), and 0.5 on each came out as 0.41 to 0.61 behind the model's
+last mixer; one draw for all four as 0.64 to 0.82.
+
+A draw depends on the seed, the part and the token's place in the text, nothing else. So a recipe gives the same answer again, blocks do not matter,
+and the seed of `settings` (the luck of the words) has no part in it. The library itself rounds differently in other blocks.
 
 A **recipe** is JSON: `{"version": 1, "model": {"type", "layers", "hidden"}, "name", "note", "off": ["L12.attn", ...], "push": [...]}`.
 `push` may be missing.
 
 A **push** is the difference between two texts, added to every word: `{"layer": 12, "from": "The weather is nice today.", "to": "Arr, the
 pirate captain drinks rum!", "strength": 1.5}`. The model reads both texts; the mean hidden state after the layer for `to`, minus the one
-for `from`, is added to what leaves that layer. Nothing is learned and nothing in the model changes.
+for `from`, is added to what leaves that layer. Nothing is learned and nothing in the model changes. With `"when": "think"` or `"10-"` (a time
+as above, without the `@`) it pushes only then.
 
 ## The one place where the inside is touched: points
 
@@ -66,6 +121,7 @@ the input, for a norm or a layer); everything that looks is a listener that read
 
 | Point | Value |
 |---|---|
+| `words` | the tokens of this step, only to read, with `start=` the number of tokens before them; asked before all others |
 | `L12.in`, `L12.out` | the hidden state before and after the layer, in the model's own form (Qwen4 has four streams) |
 | `L12.attn.heads` | each head's output before the last projection |
 | `L12.attn.out`, `L12.mlp.out`, `L12.ple.out` | what the part adds, before it is added |
@@ -96,7 +152,7 @@ lab.neuron(address)                        # what is known of one neuron: the wo
 - `settings`: `{"max_tokens", "temperature", "seed", "thinking", "push"}`. Temperature 0 is the default, so that a difference
   comes from the switch and not from chance. Above 0 both sides of a comparison draw with the same luck.
 - Events of a run: `{"event": "start", "prompt_tokens", "ids"}`, `{"event": "token", "i", "id", "text", "thinking": bool, "p",
-  "top": [[text, p], ...]}` (the five likeliest), `{"event": "end", "reason": "stop" | "length" | "stopped", "seconds",
+  "top": [[text, p], ...], "when"}` (the five likeliest; the word's own time, `"@5"`), `{"event": "end", "reason": "stop" | "length" | "stopped", "seconds",
   "tokens"}`, `{"event": "error", "text"}`. The marks `<think>` and `</think>` are tokens with an empty text.
 - Events of a comparison are the same with `"side"`. While both sides have said the same words, the changed side's tokens carry `"shift"`:
   the share of probability that the switches moved, from 0 to 1, so that one sees them work before a word differs. Then once
@@ -118,6 +174,7 @@ More that reads, as functions that take the `Lab` (hold `lab.lock`):
 | `neurons.trace(lab, address, text or tokens, off)` | one neuron's value on every token, to colour a text |
 | `neurons.weigh(lab, address, text or tokens, off)` | what switching it off changes, against others of the same strength |
 | `neurons.trust(lab)` | layer by layer, how far words read from the weights can be believed |
+| `sober.limits(lab, tokens, start, part, seed, tell)` | for each layer the noise at which fewer than half of an answer's words stay the first choice |
 | `neurons.callers(lab, {name: text, ...})` | the experts that one text calls and the others do not |
 
 ## What the reading means
