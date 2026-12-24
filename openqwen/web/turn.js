@@ -72,7 +72,10 @@ export class TurnView {
     }
     view.box.classList.toggle("waiting", !data.end && !data.tokens.length);
     view.box.classList.toggle("running", !data.end);
-    if (data.end) view.end.textContent = data.wrong ?? (data.tokens.length ? ENDS[data.end] ?? "" : data.end === "stopped" ? "Stopped." : "It said nothing at all.");
+    if (data.end) {
+      const end = data.wrong ?? (data.tokens.length ? ENDS[data.end] ?? "" : data.end === "stopped" ? "Stopped." : "It said nothing at all.");
+      view.end.textContent = [end, data.again && "Asked before, so this is the same answer, not worked out again."].filter(Boolean).join(" ");
+    }
     if (side === "changed" && this.turn.normal) this.mark();
   }
 

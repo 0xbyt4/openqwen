@@ -6,10 +6,11 @@ import mlx.core as mx
 
 from openqwen.push import pushes
 from openqwen.switches import Switches
+from openqwen.talk import FREE, NORMAL, ONCE, Reading, Said, Words
 from openqwen.when import Clock, Story, inside_thought, marks, remember
 
-BLOCK = 512  # tokens of the prompt between two looks at `stop`
 LIKELIEST = 5
+ENDED = ("stop", "length")  # an answer that was not broken off
 DEFAULTS = {"max_tokens": 512, "temperature": 0.0, "seed": 0, "thinking": False, "push": []}
 
 
@@ -21,8 +22,7 @@ def run(lab, messages, off, settings, emit, stop):
     """One answer of the model with the switches in `off`. AddressError and RunError come before the first event."""
     with lab.lock:
         answer = Answer(lab, messages, off, settings)
-        for event in answer.events(stop):
-            emit(event)
+        _tell(lab, [answer], answer.events(stop), emit)
 
 
 def compare(lab, messages, off, settings, emit, stop):
@@ -33,29 +33,48 @@ def compare(lab, messages, off, settings, emit, stop):
     `{"event": "parted", "i", "said": {"normal": [text, p in normal, p in changed], "changed": [...]}}`.
     """
     with lab.lock:
-        sides = {
-            "normal": Answer(lab, messages, [], {**(settings or {}), "push": []}),
-            "changed": Answer(lab, messages, off, settings),
-        }
-        normal, changed = sides.values()
-        streams = {side: answer.events(stop) for side, answer in sides.items()}
-        together = True
-        while streams:
-            for side in list(streams):
-                event = next(streams[side], None)
-                if event is None:
-                    del streams[side]
-                    continue
-                if together and side == "changed" and changed.place == normal.place and event["event"] == "token":
-                    event["shift"] = _shift(normal, changed)
-                emit({**event, "side": side})
-            if together and normal.place == changed.place and normal.said != changed.said:
-                together = False
-                said = {
-                    side: [lab.tokenizer.decode([a.said]), normal.chance(a.said), changed.chance(a.said)]
-                    for side, a in sides.items()
-                }
-                emit({"event": "parted", "i": normal.place, "said": said})
+        changed = Answer(lab, messages, off, settings)
+        normal = Answer(lab, messages, [], {name: changed.settings[name] for name in FREE})
+        _tell(lab, [normal, changed], _in_turn(lab, normal, changed, stop), emit)
+
+
+def _tell(lab, answers, events, emit):
+    """Give the events on. The very same job as before is not done again: its events are told again, and the ends say so."""
+    names = [answer.name for answer in answers]
+    known = None if None in names else lab.talk.get("job", *names)
+    if known is not None:
+        for event in known:
+            again = {"seconds": 0.0, "read": 0, "again": True} if event["event"] == "end" else {}
+            emit({**event, **again})
+        return
+    told = []
+    for event in events:
+        told.append(dict(event))
+        emit(event)
+    if None not in names and [e["reason"] in ENDED for e in told if e["event"] == "end"] == [True] * len(answers):
+        lab.talk.put(told, "job", *names)
+
+
+def _in_turn(lab, normal, changed, stop):
+    sides = {"normal": normal, "changed": changed}
+    streams = {side: answer.events(stop) for side, answer in sides.items()}
+    together = True
+    while streams:
+        for side in list(streams):
+            event = next(streams[side], None)
+            if event is None:
+                del streams[side]
+                continue
+            if together and side == "changed" and changed.place == normal.place and event["event"] == "token":
+                event["shift"] = _shift(normal, changed)
+            yield {**event, "side": side}
+        if together and normal.place == changed.place and normal.said != changed.said:
+            together = False
+            said = {
+                side: [lab.tokenizer.decode([a.said]), normal.chance(a.said), changed.chance(a.said)]
+                for side, a in sides.items()
+            }
+            yield {"event": "parted", "i": normal.place, "said": said}
 
 
 def _shift(normal, changed):
@@ -63,44 +82,97 @@ def _shift(normal, changed):
 
 
 class Answer:
-    """One answer, with a cache of its own from the first word of the prompt on. No other answer's cache is ever used."""
+    """One answer. What was read before by the same model with the same words is not read again: see talk.py."""
 
     def __init__(self, lab, messages, off, settings):
         self.lab = lab
         self.settings = _settings(settings)
-        self.prompt = _prompt(lab, messages, self.settings["thinking"])
-        clock = Clock(lab, self.prompt)
-        self.pairs = clock.pairs(
-            Switches(off, lab.points, clock).pairs + pushes(lab, self.settings["push"], clock)
-        )
-        self.cache = lab.language_model.make_cache()
+        self.words = Words(_prompt(lab, messages, self.settings["thinking"]))
+        # Whatever makes a listener comes from `off` or from `changes`, and so it is in the key. There is no `seed` to be had here.
+        changes = {name: value for name, value in self.settings.items() if name not in FREE}
+        clock = Clock(lab, self.words.ids)
+        switches = Switches(off, lab.points, clock)
+        self.pairs = clock.pairs(switches.pairs + pushes(lab, changes["push"], clock))
+        rest = {name: value for name, value in changes.items() if value != DEFAULTS[name]}
+        self.key = lab.talk.key(switches.texts, rest, self.pairs)
+        heat = self.settings["temperature"]
+        self.luck = (heat, self.settings["seed"] if heat else 0)
+        self.name = None if self.key in (None, ONCE) else (self.key, self.words.packed, self.luck, self.settings["max_tokens"])
+        self.cache = None
         self.places = (None, None)  # what the library's model remembers between two calls: it belongs to one answer
         self.place = -1  # the number of the newest word
         self.said = None  # its id
-        self.chances = None  # the chances that it was taken from
+        self._chances = None  # the chances that it was taken from
+        self.known = None  # the same answer, from an earlier run
+
+    @property
+    def chances(self):
+        if self._chances is None:
+            self._chances = mx.softmax(self.known.scores(self.lab.language_model, self.place).astype(mx.float32))
+        return self._chances
 
     def chance(self, token):
         return self.chances[token].item()
 
     def events(self, stop):
+        yield {"event": "start", "prompt_tokens": len(self.words.ids), "ids": self.words.ids}
+        remember(self.lab, self.words.ids)
+        known = self.lab.talk.get("said", self.words.packed, self.luck) if self.key == NORMAL else None
+        if known is not None and (known.reason == "stop" or self.settings["max_tokens"] <= len(known.events)):
+            yield from self._again(known, stop)
+        else:
+            yield from self._anew(stop)
+
+    def _again(self, known, stop):
+        """The words of an answer that is known. The model does not run; only `chances` asks it for its last step."""
+        start = time.perf_counter()
+        self.known = known
+        reason, count = "stop" if self.settings["max_tokens"] > len(known.events) else "length", 0
+        for event in known.events[: self.settings["max_tokens"]]:
+            if stop is not None and stop.is_set():
+                reason = "stopped"
+                break
+            self.place, self.said, self._chances = count, event["id"], None
+            yield dict(event)
+            count += 1
+        if reason == "stop":
+            self.place, self.said, self._chances = count, known.end, None
+        yield self._end(reason, time.perf_counter() - start, count, None)
+
+    def _end(self, reason, seconds, count, reading):
+        return {
+            "event": "end",
+            "reason": reason,
+            "seconds": round(seconds, 3),
+            "tokens": count,
+            "read": len(self.words.ids) - reading.kept if reading else 0,  # tokens of the prompt that had to be read
+            "from_layer": reading.from_layer if reading else 1,  # the first layer that had to be computed for most of them
+            "again": self.known is not None,
+        }
+
+    def _anew(self, stop):
         start = time.perf_counter()
         spent = 0.0  # without the time of the other side
-        yield {"event": "start", "prompt_tokens": len(self.prompt), "ids": self.prompt}
         text = Text(self.lab.tokenizer)
         opened, closed = marks(self.lab)
-        thinking = inside_thought(self.prompt, opened, closed)
+        thinking = inside_thought(self.words.ids, opened, closed)
         story = Story(opened, closed, thinking)
-        remember(self.lab, self.prompt)
         key = mx.random.key(self.settings["seed"])
-        reason, count, ids = "length", 0, self.prompt
+        reason, count = "length", 0
+        reading = Reading(self.lab.talk, self.key, self.words, self.pairs)
+        events, first, hidden = [], None, []
         while count < self.settings["max_tokens"]:
             began = time.perf_counter()
-            scores = self._forward(ids, stop)
+            scores, state = self._read(reading, stop) if count == 0 else self._step(stop)
             if scores is None:
                 reason = "stopped"
                 break
+            if count == 0:
+                first = scores
+            else:
+                hidden.append(state)
             key, luck = mx.random.split(key)
-            token, likeliest = self._choose(scores, luck)
+            token, likeliest = self._choose(scores.astype(mx.float32), luck)
             spent += time.perf_counter() - began
             if token is None:
                 yield {
@@ -115,7 +187,7 @@ class Answer:
                 break
             if token in (opened, closed):
                 thinking = token == opened
-            yield {
+            event = {
                 "event": "token",
                 "i": count,
                 "id": token,
@@ -125,33 +197,39 @@ class Answer:
                 "top": likeliest,
                 "when": story.label,
             }
+            events.append(event)
+            yield dict(event)
             story.say(token)
-            count, ids = count + 1, [token]
-        yield {
-            "event": "end",
-            "reason": reason,
-            "seconds": round(spent, 3) if spent else round(time.perf_counter() - start, 3),
-            "tokens": count,
-        }
+            count += 1
+        if reason in ENDED and self.key == NORMAL:
+            self.lab.talk.put(Said(events, reason, self.said, first, hidden), "said", self.words.packed, self.luck)
+        yield self._end(reason, spent if spent else time.perf_counter() - start, count, reading)
 
-    def _forward(self, ids, stop):
-        """The scores of the next word; None when the person stopped."""
-        model = self.lab.language_model
+    def _read(self, reading, stop):
+        """Read the prompt. Gives the scores of the first word; None when the person stopped."""
         out = None
+        for begin, end in reading.blocks():
+            if stop is not None and stop.is_set():
+                return None, None
+            out = reading.read(begin, end)
+        self.cache, self.places = reading.caches, reading.places
+        return out[0, -1], None
+
+    def _step(self, stop):
+        """Read the newest word. Gives the scores of the next one, and for the normal model the state before its last step."""
+        if stop is not None and stop.is_set():
+            return None, None
+        model, normal = self.lab.language_model, self.key == NORMAL
         model._position_ids, model._rope_deltas = self.places
         with self.lab.points.listening(*self.pairs):
-            for begin in range(0, len(ids), BLOCK):
-                if stop is not None and stop.is_set():
-                    return None
-                block = mx.array([ids[begin : begin + BLOCK]])
-                out = model(block, cache=self.cache, logits_to_keep=1).logits
-                # Also the caches of layers whose work was thrown away: else their unfinished sums pile up.
-                mx.eval(out, [c.state for c in self.cache])
+            out = model(mx.array([[self.said]]), cache=self.cache, logits_to_keep=1, return_hidden=normal)
+            state = out.hidden_states[-1] if normal else None
+            mx.eval(out.logits, [c.state for c in self.cache], [] if state is None else state)
         self.places = model._position_ids, model._rope_deltas
-        return out[0, -1].astype(mx.float32)
+        return out.logits[0, -1], state
 
     def _choose(self, scores, luck):
-        self.chances = mx.softmax(scores)
+        self._chances = mx.softmax(scores)
         heat = self.settings["temperature"]
         token = mx.argmax(scores) if heat == 0 else mx.random.categorical(scores / heat, key=luck)
         best = mx.argpartition(-scores, LIKELIEST)[:LIKELIEST]
