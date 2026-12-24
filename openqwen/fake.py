@@ -264,6 +264,39 @@ class Lab:
             found.append({"address": address, "value": 24 * 0.96**k, "token": places[at], "where": at})
         return {"neurons": found, "scanned": self.tree["neurons_total"], "note": "Drawn by lot: this is a stand-in."}
 
+    def hunt(
+        self, messages: list[dict], word: str, off: list[str], settings: dict, emit: Callable, stop: threading.Event
+    ) -> None:
+        """The way of a hunt with invented numbers, so that the page has something to show."""
+        self.check(off)
+        said = "".join(text for text, _ in self.words(messages, off, []))
+        if word.lower() not in said.lower():
+            raise AddressError(f"Asked again from the start, the model does not say {word}. There is nothing to forget.")
+        chance, last, runs = random.Random(word), len(self.tree["layers"]), 0
+        kind = {"heads": "attn.H{}", "experts": "E{}"}.get(settings["what"], "E7.N{}" if self.tree["layers"][0]["experts"] else "N{}")
+        parts = [f"L{n}." + kind.format(chance.randrange(4)) for n in sorted(chance.sample(range(1, last + 1), 3))]
+        emit({"event": "hunt", "step": "start", "runs": 0, "word": word, "to": settings["to"], "answer": said, "what": settings["what"]})
+        for count, p in [(0, 0.97), (1, 0.71), (4, 0.18), (3, 0.24)]:
+            for n in range(last, 0, -1):
+                if stop.is_set():
+                    break
+                time.sleep(PAUSE)
+                emit({"event": "hunt", "step": "back", "runs": runs, "layer": n, "count": count, "careful": 0})
+            runs += 40
+            about = {"count": count, "set": parts[:count], "p": p, "says": "teapot", "met": p < 0.3, "careful": 0}
+            emit({"event": "hunt", "step": "try", "runs": runs, **about})
+        note = "This is a stand-in: nothing was hunted, and the numbers are invented."
+        end = {"event": "hunted", "word": word, "to": settings["to"], "before": said, "runs": runs, "seconds": 1.0, "note": note}
+        if stop.is_set():
+            emit({**end, "reason": "stopped"})
+            return
+        after = "".join(text for text, _ in self.words(messages, parts, []))
+        after = re.sub(re.escape(word), settings["to"] or "teapot", after, flags=re.IGNORECASE)
+        other = {"question": "What do bees make?", "before": "Honey", "after": "Honey", "same": True}
+        others = [other, {"question": "What is 7 plus 5?", "before": "12", "after": "teapot", "same": False}]
+        found = {"set": parts, "after": after, "ended": True, "checked": 12, "needed": True, "others": others}
+        emit({**end, "reason": "found", **found, "plain": {"places": 300, "flips": 4, "moved": 0.01}, "also": []})
+
     def neuron(self, address: str) -> dict:
         self.check([address])
         chance = random.Random(address)

@@ -43,9 +43,9 @@ export async function call(method, path, body) {
   return data;
 }
 
-/** The events of one run, as they come. */
-export async function* events(body, signal) {
-  const reply = await fetch("/api/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal });
+/** The events of one run or hunt, as they come. */
+export async function* events(body, signal, path = "/api/run") {
+  const reply = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal });
   if (!reply.ok) throw new Error((await reply.json()).error);
   const reader = reply.body.pipeThrough(new TextDecoderStream()).getReader();
   let rest = "";

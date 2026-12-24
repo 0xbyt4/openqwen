@@ -317,7 +317,7 @@ def pushes(given: object) -> list[dict]:
     ]
 
 
-def run_job(body: dict) -> dict:
+def turns_of(body: dict) -> list[dict]:
     messages = body.get("messages")
     good = isinstance(messages, list) and 0 < len(messages) <= 400
     if not good or not all(
@@ -325,6 +325,27 @@ def run_job(body: dict) -> dict:
         for m in messages
     ):
         raise Refused("'messages' must be a list of turns with a role and a content.", 400)
+    return [{"role": m["role"], "content": m["content"]} for m in messages]
+
+
+def hunt_job(body: dict) -> dict:
+    """The core checks the words and what is hunted."""
+    given = body.get("settings") if isinstance(body.get("settings"), dict) else {}
+    keep = given.get("keep", [])
+    if not isinstance(keep, list) or len(keep) > 10 or not all(isinstance(q, str) and len(q) <= 4000 for q in keep):
+        raise Refused("'keep' must be a list of up to 10 questions.", 400)
+    settings = {
+        "what": given.get("what", "neurons"),
+        "to": text_of(given, "to", 100) if given.get("to") else None,
+        "keep": [q for q in keep if q.strip()],
+        "seconds": number(given.get("seconds"), 1, 3600, 180),
+    }
+    word = text_of(body, "word", 100)
+    return {"op": "hunt", "messages": turns_of(body), "word": word, "off": addresses(body), "settings": settings}
+
+
+def run_job(body: dict) -> dict:
+    turns = turns_of(body)
     given = body.get("settings") if isinstance(body.get("settings"), dict) else {}
     settings = {
         "max_tokens": int(number(given.get("max_tokens"), 1, 8192, 200)),
@@ -333,7 +354,6 @@ def run_job(body: dict) -> dict:
         "thinking": given.get("thinking") is True,
         "push": pushes(given.get("push", [])),
     }
-    turns = [{"role": m["role"], "content": m["content"]} for m in messages]
     compare = body.get("compare") is True
     return {"op": "run", "messages": turns, "off": addresses(body), "settings": settings, "compare": compare}
 
@@ -500,6 +520,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(app.state())
             case ["api", "run"]:
                 self.stream(run_job(self.fields()))
+            case ["api", "hunt"]:
+                self.stream(hunt_job(self.fields()))
             case ["api", "look"]:
                 self.reply(app.model.answer(look_job(self.fields())))
             case ["api", "find"]:

@@ -67,6 +67,9 @@ def main(pipe: Connection, folder: str, stand_in: bool, cpu: bool) -> None:
             if job["op"] == "run":
                 run(lab, job, send, stop)
                 send({"done": True, "value": None})
+            elif job["op"] == "hunt":
+                lab.hunt(job["messages"], job["word"], job["off"], job["settings"], send, stop)
+                send({"done": True, "value": None})
             else:
                 send({"done": True, "value": calls[job["op"]](job)})
         except Exception as error:

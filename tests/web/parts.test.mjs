@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { about, format, parse, problem, read, tidy } from "../../openqwen/web/address.js";
 import { wrap } from "../../openqwen/web/card.js";
+import { byLayer, stepWords, wordAt } from "../../openqwen/web/hunt.js";
 import { inWords, OffSet, Ranges, sum } from "../../openqwen/web/off.js";
 import { beats, DARES, met, SEEN, surprise } from "../../openqwen/web/play.js";
 import { foreign, loops, messagesFor, nameFor, partedAt, verdict } from "../../openqwen/web/talk.js";
@@ -205,4 +206,15 @@ test("a long word or a script without spaces is cut into lines", () => {
   assert.deepEqual(wrap(pen, "abcdefghij", 4, 9), ["abcd", "efgh", "ij"]);
   assert.deepEqual(wrap(pen, "a b c d e f", 3, 2), ["a b ", "c …"]);
   assert.deepEqual(wrap(pen, "", 7, 9), [""]);
+});
+
+test("a hunt is for the whole word around the pressed token", () => {
+  const tokens = [" It", " is", " **", "Mar", "se", "ille", "**.", " Don", "'t", " 巴黎", "是"].map((text) => ({ text }));
+  assert.deepEqual([1, 2, 3, 4, 5, 6, 8, 9].map((i) => wordAt(tokens, i)), ["is", "", "Marseille", "Marseille", "Marseille", "", "Don't", "巴黎"]);
+});
+
+test("a step of a hunt says what was tried and where the parts are", () => {
+  assert.equal(stepWords({ step: "try", count: 1, p: 0.41, met: false }, "Paris"), "1 part: “Paris” at 41%.");
+  assert.match(stepWords({ step: "found", set: ["L3.N1", "L3.N2"], answer: "Rome", broken: ["a"], others: 9 }, "Paris"), /^2 parts do it: “Rome” But 1 of 9 other/);
+  assert.deepEqual([...byLayer(["L3.N663", "L3.N2438", "L5.E170.N370", "L9.attn.H2"])], [[3, ["N663", "N2438"]], [5, ["E170.N370"]], [9, ["H2"]]]);
 });
