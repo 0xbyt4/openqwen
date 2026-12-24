@@ -132,10 +132,19 @@ async function drawPicker() {
     found.models.some((m) => m.opens)
       ? h("ul.models", null, found.models.filter((m) => m.opens).map((m) => h("li", null, h("button.model-row", { type: "button", disabled: Boolean(m.problem) && m.folder !== here, onclick: () => (m.folder === here ? ((S.picking = false), drawPicker()) : load(m.folder)) },
           h("strong", null, m.name), h("span.faint", null, m.folder === here ? "open now" : m.need ? `${m.type}, needs ${size(m.need)}` : m.type), m.problem && m.folder !== here ? h("span.problem", null, m.problem) : null))))
-      : h("p", null, "No model that openqwen can open was found. Start openqwen with --models and the folder that holds your model folders."),
+      : noModel(found),
     h("p.faint", null, found.stand_in ? "" : `Looked in ${found.roots.join(" and ")}. ${size(found.available)} of memory can be had now.`),
     others.length ? h("details.faint", null, h("summary", null, `${others.length} more ${others.length === 1 ? "folder" : "folders"} that openqwen cannot open`), h("ul", null, others.map((m) => h("li", null, h("b", null, m.name), `. ${m.problem}`)))) : null,
     here ? h("p", null, h("button", { type: "button", onclick: unload }, "Unload the model"), h("span.faint", null, " All of its memory goes back at once.")) : null);
+}
+
+/** What a person does who has no model yet, or has it somewhere else. */
+function noModel(found) {
+  const folder = found.roots[0];
+  return h("div.no-model", null,
+    h("p", null, h("b", null, "No model that openqwen can open is here yet."), " It opens Qwen3.5 and Qwen4 as a folder with a config.json and *.safetensors files."),
+    h("p", null, "If you have one, end openqwen and start it again with ", h("code", null, "--models"), " and the folder it lies in. If not, README.md names the ones that were tried, how large they are, and the command that gets them. Put it into ", h("code", null, folder), "."),
+    h("button", { type: "button", onclick: () => drawPicker() }, "Look again"));
 }
 
 async function unload() {
