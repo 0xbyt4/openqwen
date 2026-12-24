@@ -9,7 +9,7 @@ from tests.test_look import inside
 import mlx.core as mx
 import numpy as np
 
-from openqwen import gaze
+from openqwen import gaze, habits
 from openqwen.inside import Inside
 
 TOKENS = tiny.TOKENS * 3
@@ -199,6 +199,34 @@ class Mattered(unittest.TestCase):
         found = gaze.mattered(ins, TOKENS, AT, places=[4])
         plain = mx.softmax(ins.forward(TOKENS[:4] + TOKENS[5:AT], logits=True)[-1])[TOKENS[AT]].item()
         self.assertAlmostEqual(found["rows"][0]["p"], plain, places=5)
+
+
+class Habits(unittest.TestCase):
+    def test_all_places_at_once_are_the_places_one_by_one(self):
+        for name, model in models():
+            ins = inside(model)
+            for n, table in habits.everywhere(ins, TOKENS):
+                for position in (1, 9, 40, 72):
+                    with self.subTest(name, layer=n, position=position):
+                        glance = gaze.read(ins, TOKENS, position, start=1)
+                        glance.weigh([n])
+                        w = np.abs(np.array(glance.weights[n]))
+                        if glance.reading.linear[n] or "streams" not in name:  # the index is not used for the tables
+                            np.testing.assert_allclose(table[:, position - 1, :position], w / w.sum(-1, keepdims=True), atol=0.02)
+
+    def test_a_rule_names_the_words_that_it_says(self):
+        table = habits.rules(inside(tiny.qwen35()), [5, 9, 101, 5, 9, 7])
+        named = {kind: [np.flatnonzero(row).tolist() for row in rule] for kind, rule in table.items()}
+        self.assertEqual(named["after"], [[], [], [], [1], [2], []])
+        self.assertEqual(named["same"], [[], [], [], [0], [1], []])
+        self.assertEqual(named["before"], [[], [0], [1], [2], [3], [4]])
+        self.assertEqual(named["marks"], [[], [], [2], [2], [2], [2]])
+        self.assertEqual(named["back 2"][4], [2])
+
+    def test_random_weights_have_few_habits_and_the_answer_can_be_sent(self):
+        found = habits.habits(inside(tiny.qwen35()))
+        json.dumps(found)
+        self.assertEqual(found["asked"], 24)
 
 
 class Asked(unittest.TestCase):
