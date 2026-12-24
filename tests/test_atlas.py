@@ -130,7 +130,7 @@ class Planted(unittest.TestCase):
         self.assertEqual(len(asked), 45 + 270 - 30)  # the set that was done is not measured again
         self.assertAlmostEqual(result["own"]["off"], 1.06, places=3)
         self.assertAlmostEqual(result["rest"]["off"], 0.06, places=3)
-        self.assertIn("the group is real", result["verdict"])
+        self.assertIn("The group is real", result["verdict"])
         self.assertEqual(self.map.weighed("code"), json.loads(json.dumps(result)))
         with tempfile.TemporaryDirectory() as folder:
             dull = plant(folder).weigh("code", loss(0.0), lambda e: None, None)
