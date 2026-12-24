@@ -101,35 +101,11 @@ def values(inside):
     print(f"values: {found['scanned']} neurons ran; left out {found['left_out']}")
 
 
-def straight(inside):
-    """Per layer: how well the words of a neuron, read from the weights, match what switching it off does at its strongest place."""
-    from openqwen import pushes
-    from openqwen.inside import as_message
-    from openqwen.scan import Scan, usual
-    from openqwen.weigh import silence
+def trust(inside):
+    from openqwen import neurons
 
-    text = as_message(inside, TEXTS[0])
-    normal = inside.forward(text.tokens, fine=True)
-    mx.eval(normal)
-    scan = Scan(inside, text)
-    step = max(1, inside.layers // 8)
-    for layer in range(inside.layers, 0, -step):
-        best = []
-        for group, deeds in scan.deeds.items():
-            if group.layer == layer:
-                lift = deeds.peak / max(usual(inside, group)[1], 1e-30)
-                best += [(float(lift[n]), group, int(n)) for n in np.argsort(-lift)[:6]]
-        fits = []
-        for _, group, n in sorted(best, key=lambda b: -b[0])[:6]:
-            deeds = scan.deeds[group]
-            place = int(deeds.where[n])
-            off = inside.forward(text.tokens, silence(group, n), fine=True)
-            real = inside.readout.scores((normal[place] - off[place])[None])[0].astype(mx.float32)
-            told = pushes.pushes(inside, pushes.direction(inside, group, n)[None])[0] * float(np.sign(deeds.value[n]))
-            real = np.array(real)
-            fits.append(float(np.corrcoef(real, np.array(told))[0, 1]))
-        print(f"straight way: layer {layer:2}, six strongest neurons, correlation with the real change: "
-              f"median {np.median(fits):.2f}, from {min(fits):.2f} to {max(fits):.2f}")
+    print("trust: correlation of a neuron's words, read from the weights, with what switching it off really does, by layer")
+    print("  ", *[f"{n}: {v:.2f}" for n, v in neurons.trust(inside).items()])
 
 
 def weight(inside):
@@ -175,6 +151,7 @@ def main():
     options.add_argument("folder")
     options.add_argument("--cpu", action="store_true", help="compute without the GPU")
     chosen = options.parse_args()
+    mx.set_cache_limit(1 << 30)  # MLX keeps freed memory for later; without a limit that grows past what the steps need
     if chosen.cpu:
         mx.set_default_device(mx.cpu)
     from openqwen.inside import inside_of
@@ -184,7 +161,7 @@ def main():
     started = time.time()
     inside = inside_of(load(chosen.folder))
     print(f"loaded in {time.time() - started:.1f} s, {mx.get_active_memory() / 1e9:.1f} GB")
-    for step in (lambda i: ordinary(i) and print("ordinary text read"), lens, values, words, weight, straight, experts):
+    for step in (lambda i: ordinary(i) and print("ordinary text read"), lens, values, words, weight, trust, experts):
         mx.reset_peak_memory()
         started = time.time()
         step(inside)

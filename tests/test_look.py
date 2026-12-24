@@ -209,6 +209,15 @@ class Pushes(unittest.TestCase):
 
 
 class Weight(unittest.TestCase):
+    def test_trust_is_full_after_the_last_layer_of_one_stream(self):
+        for name, model in models():
+            with self.subTest(name):
+                told = neurons.trust(inside(model))
+                self.assertEqual(len(told), model.args.num_hidden_layers)
+                self.assertTrue(all(-1 <= v <= 1 for v in told.values()))
+                if name != "streams":
+                    self.assertGreater(told[max(told)], 0.95)
+
     def test_silence_is_the_switch(self):
         for name, model in models(as_built):
             with self.subTest(name):
