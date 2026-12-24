@@ -109,7 +109,9 @@ class FromTheHub(unittest.TestCase):
             if ".ngram_embedding.shards." in name:
                 base = name.removesuffix(".weight")
                 packed = mx.quantize(value.astype(mx.bfloat16), group_size=32, bits=4)
-                weights.update({f"language_model.{base}.{k}": v for k, v in zip(("weight", "scales", "biases"), packed)})
+                weights.update(
+                    {f"language_model.{base}.{k}": v for k, v in zip(("weight", "scales", "biases"), packed)}
+                )
             else:
                 weights[f"language_model.{name}"] = value
         mx.save_safetensors(str(self.folder / "model.safetensors"), weights)

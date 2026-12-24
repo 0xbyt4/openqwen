@@ -55,7 +55,9 @@ def manifest(folder: Path, config: dict) -> dict | None:
     if all(set(table) == {"weight"} for table in tables.values()) and form:
         return None  # full precision in the official names: mlx-vlm reads these from the disk by itself
     if len(layers) > 1:
-        raise TableError(f"{called(folder)} has n-gram tables in {len(layers)} layers. openqwen can read those of one layer.")
+        raise TableError(
+            f"{called(folder)} has n-gram tables in {len(layers)} layers. openqwen can read those of one layer."
+        )
     if sorted(tables) != list(range(len(tables))):
         raise TableError(f"{called(folder)} is not complete: some of its n-gram tables are missing. Download it again.")
     if any({part: t["dtype"] for part, t in table.items()} != KINDS for table in tables.values()):

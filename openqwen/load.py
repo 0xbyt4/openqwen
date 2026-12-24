@@ -102,7 +102,9 @@ def _config(folder):
         raise LoadError(f"{places.name(folder)} is not a model folder: it has no readable config.json.") from error
     kind = config.get("model_type")
     if kind not in TYPES:
-        raise LoadError(f"openqwen cannot open a model of the type {kind}. It opens Qwen3.5 and Qwen4 ({', '.join(TYPES)}).")
+        raise LoadError(
+            f"openqwen cannot open a model of the type {kind}. It opens Qwen3.5 and Qwen4 ({', '.join(TYPES)})."
+        )
     if not any(folder.glob("*.safetensors")):
         raise LoadError(f"{places.name(folder)} has a config.json but no weights (*.safetensors).")
     if problem := places.broken(folder):
