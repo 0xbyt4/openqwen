@@ -3,6 +3,7 @@
 import { about, bent, format, parse, plain, read, tidy, where } from "./address.js";
 import { $, call, events, fill, h, toast } from "./dom.js";
 import { FindBox } from "./find.js";
+import { Hunts, wordAt } from "./hunt.js";
 import { inWords, OffSet, sum } from "./off.js";
 import { PushBox } from "./push.js";
 import { met, STARTERS, surprise } from "./play.js";
@@ -40,6 +41,15 @@ const finder = new FindBox($("find-box"), {
   tree: () => S.tree, off: () => S.off, push: () => S.push, folder: () => S.model.folder, go: (address) => go(parse(address)),
   toggle: (address, out) => change((off) => off.set(parse(address), out)),
   pull: (list) => change((off) => off.read(list)), ready: () => ready(), opened: () => pusher.close(),
+});
+const hunts = new Hunts({
+  tree: () => S.tree, go: (address) => (S.tree ? go(parse(address)) : toast("Open the model first.")),
+  ready: () => ready() || void toast(S.busy ? "The model is still answering." : "Open the model first."),
+  margin: (title, rows) => (rows ? sheet.margin({ title, rows, close: () => S.busy?.stop() }) : finishMargin()),
+  row: (n) => sheet.marginRows && sheet.marginRow(n), save: () => saveChat(),
+  asked: (turn) => S.turns.filter((t) => t !== turn).map((t) => t.question).slice(-4),
+  events: (body, hear) => work(async (signal) => { for await (const e of events({ ...body, folder: S.model.folder }, signal, "/api/hunt")) { if (e.event === "error") throw new Error(e.text); hear(e); } }),
+  pull: (turn, side, set, again) => { replace([...(side === "changed" ? turn.off : []), ...set], "The hunted parts are out."); if (again) ask(turn.question); },
 });
 const pusher = new PushBox($("push-box"), { tree: () => S.tree, opened: () => finder.close(), add: (push) => { change(() => { S.push = [...S.push, push]; }); toast("Pushed. Ask something."); } });
 
@@ -328,15 +338,24 @@ const settings = () => ({
   seed: Number($("seed").value) || 0, thinking: $("thinking").checked,
 });
 
-/** One run. Fills `sides` as the events come; `grow(side)` after each. */
-async function run(body, sides, grow, told = {}) {
+/** Something that keeps the model at work until it is done or stopped. */
+async function work(act) {
   const abort = new AbortController();
   S.busy = { stop: () => { S.busy.stopped = true; call("POST", "/api/stop", {}).catch(() => abort.abort()); } };
   const busy = S.busy;
   drawBusy();
+  try { await act(abort.signal); } finally {
+    S.busy = null;
+    drawBusy();
+  }
+  return Boolean(busy.stopped);
+}
+
+/** One run. Fills `sides` as the events come; `grow(side)` after each. */
+async function run(body, sides, grow, told = {}) {
   let prompt = null;
-  try {
-    for await (const e of events({ ...body, folder: S.model.folder }, abort.signal)) {
+  const stopped = await work(async (signal) => {
+    for await (const e of events({ ...body, folder: S.model.folder }, signal)) {
       if (e.event === "error" && e.side && sides[e.side]) { Object.assign(sides[e.side], { end: "error", wrong: e.text }); grow(e.side); }
       else if (e.event === "parted") told.said = e.said;
       else if (e.event === "start") prompt = e.ids ?? null;
@@ -344,11 +363,8 @@ async function run(body, sides, grow, told = {}) {
       else if (e.event === "end") { sides[e.side].end = e.reason; sides[e.side].seconds = e.seconds; sides[e.side].again = e.again; grow(e.side); }
       else if (e.event === "error") throw new Error(e.text);
     }
-  } finally {
-    S.busy = null;
-    drawBusy();
-  }
-  return { prompt, stopped: Boolean(busy.stopped) };
+  });
+  return { prompt, stopped };
 }
 
 /** The turns that the model read before the question of a turn. */
@@ -373,7 +389,7 @@ async function ask(question, note, kept) {
   const off = S.off.list(), push = S.push, set = { ...settings(), ...kept?.settings }, goeson = $("goeson").checked;
   const messages = kept ? [...kept.before, { role: "user", content: question }] : messagesFor(S.turns, question, goeson);
   const other = off.length + push.length > 0, both = other && $("compare").checked, fresh = () => ({ tokens: [], end: null });
-  const turn = { question, note, off, push, settings: set, model: S.model.name, folder: S.model.folder };
+  const turn = { question, note, off, push, messages, settings: set, model: S.model.name, folder: S.model.folder };
   if (kept) turn.before = kept.before;
   else if (goeson) turn.goeson = true;
   if (both || !other) turn.normal = fresh();
@@ -411,6 +427,7 @@ function show(turn) {
   const view = new TurnView(turn, { word: look, hint, again: (t) => ask(t.question), keep: (t) => (S.tree ? shelf.keep(t) : toast("Open the model first.")), pull: (t) => replace(t.off, "It is changed in the same way again.", t.push) });
   S.views.set(turn, view);
   $("turns").append(view.el);
+  for (const found of turn.hunts ?? []) hunts.show(turn, view, found);
   return view;
 }
 
@@ -508,6 +525,7 @@ async function look(turn, side, i, el) {
     sheet.margin({ title: `“${visible(seen.token)}” after each layer, ${side} model`, close: finishMargin, rows });
     S.marginPress = (n) => sheet.open(n);
     if (seen.note) toast(seen.note);
+    if (!turn[side].tokens[i].thinking) hunts.offer(turn, side, wordAt(turn[side].tokens.filter((t) => !t.thinking), i - turn[side].tokens.filter((t) => t.thinking).length), S.views.get(turn));
   } catch (error) { say(error); } finally { S.busy = null; drawBusy(); }
 }
 

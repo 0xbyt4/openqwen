@@ -74,6 +74,12 @@ class Lab:
         with self.lock:
             return neurons.find(self, kind, off=Changed(off, list(push)), **rest)
 
+    def hunt(self, messages, word, off, settings, emit, stop):
+        """The fewest parts whose removal takes a word out of the answer: see openqwen.hunt."""
+        from openqwen import hunt
+
+        hunt.hunt(self, messages, word, off, settings, emit, stop)
+
     def neuron(self, address):
         from openqwen import neurons
 

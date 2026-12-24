@@ -37,8 +37,8 @@ class Client:
         link.close()
         return reply.status, data
 
-    def events(self, body):
-        link, reply = self.open("POST", "/api/run", body)
+    def events(self, body, path="/api/run"):
+        link, reply = self.open("POST", path, body)
         with reply:
             text = reply.read().decode()
         link.close()
@@ -271,6 +271,17 @@ class Work(WithServer):
             self.assertTrue(found)
             self.assertEqual(self.web.call("GET", f"/api/neuron/{found[0]['address']}")[0], 200)
         self.assertEqual(self.web.call("GET", "/api/neuron/L99.N1")[0], 400)
+
+    def test_a_hunt_streams_its_steps_and_ends(self) -> None:
+        self.load()
+        body = {"messages": [{"role": "user", "content": "The capital of France?"}], "word": "Paris", "off": []}
+        events = self.web.events(body, "/api/hunt")
+        self.assertEqual(events[0]["step"], "start")
+        self.assertEqual((events[-1]["event"], events[-1]["reason"]), ("hunted", "found"))
+        self.assertIn("stand-in", events[-1]["note"])
+        self.assertIn("does not say Rome", self.web.events({**body, "word": "Rome"}, "/api/hunt")[-1]["text"])
+        for wrong in ({"word": ""}, {"messages": []}, {"off": "L1"}, {"settings": {"keep": "x"}}, {"settings": {"to": 5}}):
+            self.assertEqual(self.web.call("POST", "/api/hunt", {**body, **wrong})[0], 400, wrong)
 
     def test_what_is_kept_comes_back(self) -> None:
         name = "../a <b>name</b>/ü"

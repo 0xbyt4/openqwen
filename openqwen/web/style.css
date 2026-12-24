@@ -283,3 +283,22 @@ dialog::backdrop { background: rgb(8 16 20 / .5); }
   .cards { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* the hunt, below the answer whose word it is about */
+.hunt-offer { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin-top: 10px; padding: 9px 11px; background: var(--panel); border: 1px solid var(--line); border-radius: 7px; }
+.hunt-kinds .tab:first-of-type { margin-left: 5px; }
+.hunt-offer input { width: 118px; padding: 2px 7px; }
+.hunt { margin-top: 12px; padding: 11px 13px; background: var(--panel); border: 1px solid var(--line); border-radius: 7px; display: grid; gap: 7px; }
+.hunt h3 { font: 700 16px/1.2 var(--plate); }
+.hunt p { overflow-wrap: anywhere; }
+.hunt .chips.wrap { flex-wrap: wrap; overflow: visible; }
+.hunt-track { display: flex; align-items: flex-end; gap: 2px; height: 46px; border-bottom: 1px solid var(--line); overflow: hidden; }
+.hunt-track i { flex: 0 1 9px; min-width: 2px; background: var(--muted); border-radius: 1px 1px 0 0; }
+.hunt-track i.met { background: var(--off); }
+.hunt-line { min-height: 2.9em; }
+.hunt-two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.hunt-two b { display: block; font: 700 12px/1.6 var(--plate); }
+.hunt-two .changed b, .hunt-others .now { color: var(--off); }
+.hunt-others { display: grid; grid-template-columns: minmax(90px, 2fr) 3fr; gap: 3px 12px; font-size: 13px; overflow-wrap: anywhere; }
+.hunt-others dt { color: var(--muted); }
+.hunt .turn-buttons { margin-left: 0; align-items: center; gap: 8px; }
