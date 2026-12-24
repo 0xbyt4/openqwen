@@ -58,8 +58,8 @@ class Place:
 
     @classmethod
     def answer(cls, prompt, said):
-        """The whole answer shall stay as it is."""
-        return cls((*prompt, *said[:-1]), tuple((i,) for i in said), True)
+        """The whole answer shall stay as it is. `said` is one tuple of ids for each place; the first of them is taken as said."""
+        return cls((*prompt, *(ids[0] for ids in said[:-1])), tuple(said), True)
 
     @property
     def begin(self):

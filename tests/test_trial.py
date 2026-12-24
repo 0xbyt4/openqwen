@@ -28,7 +28,7 @@ def expert_sets():
 
 class Trials(unittest.TestCase):
     def test_a_batch_says_what_the_switches_say(self):
-        places = [Place.after(tiny.TOKENS[:14], (7, 90), False), Place.answer(tiny.TOKENS[:6], tiny.TOKENS[6:9])]
+        places = [Place.after(tiny.TOKENS[:14], (7, 90), False), Place.answer(tiny.TOKENS[:6], [(i,) for i in tiny.TOKENS[6:9]])]
         models = [("dense", tiny.qwen35(), DENSE), ("experts", tiny.qwen35_experts(), expert_sets())]
         models += [("qwen4", tiny.qwen4(), expert_sets()), ("qwen4 in 4 bits", tiny.qwen4(bits=4), expert_sets())]
         for name, model, sets in models:
