@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { about, format, parse, problem, read, tidy } from "../../openqwen/web/address.js";
 import { wrap } from "../../openqwen/web/card.js";
+import { best, cover, sharesOf } from "../../openqwen/web/glance.js";
 import { inWords, OffSet, Ranges, sum } from "../../openqwen/web/off.js";
 import { beats, DARES, met, SEEN, surprise } from "../../openqwen/web/play.js";
 import { foreign, loops, messagesFor, nameFor, partedAt, verdict } from "../../openqwen/web/talk.js";
@@ -205,4 +206,22 @@ test("a long word or a script without spaces is cut into lines", () => {
   assert.deepEqual(wrap(pen, "abcdefghij", 4, 9), ["abcd", "efgh", "ij"]);
   assert.deepEqual(wrap(pen, "a b c d e f", 3, 2), ["a b ", "c …"]);
   assert.deepEqual(wrap(pen, "", 7, 9), [""]);
+});
+
+test("a text is found again in the tokens that the model read", () => {
+  const texts = ["<user>", "\n", "What", " is", " it", "?", "\n", "<bot>", " It", " is", " tea", ".", "<user>", "What", " is", " it", "?", "<bot>"];
+  const last = cover(texts, " What is it?\n");
+  assert.deepEqual(last.parts, [[13, "What"], [14, " is"], [15, " it"], [16, "?"]]);
+  const said = cover(texts, "It is tea.", last.from);
+  assert.deepEqual(said.parts, [[8, "It"], [9, " is"], [10, " tea"], [11, "."]]);
+  assert.deepEqual(cover(texts, "What is it?", said.from).parts.map(([p]) => p), [2, 3, 4, 5]);
+  assert.equal(cover(texts, "What is it?", 6), null);
+  assert.equal(cover(texts, "  "), null);
+});
+
+test("the largest places come first, and marks can be passed over", () => {
+  assert.deepEqual(best([0.6, 0.001, -0.3, 0.1], null, 2), [0, 2]);
+  assert.deepEqual(best([0.6, 0.001, -0.3, 0.1], "fwww", 3), [2, 3]);
+  assert.deepEqual(sharesOf([1, 3], "fetched"), [0.25, 0.75]);
+  assert.deepEqual(sharesOf([0.1, -0.3], "looked"), [0.1, -0.3]);
 });

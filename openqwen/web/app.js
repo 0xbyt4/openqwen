@@ -3,6 +3,7 @@
 import { about, bent, format, parse, read, tidy, where } from "./address.js";
 import { $, call, events, fill, h, toast } from "./dom.js";
 import { FindBox } from "./find.js";
+import { Gaze } from "./gaze.js";
 import { inWords, OffSet, sum } from "./off.js";
 import { PushBox } from "./push.js";
 import { met, STARTERS, surprise } from "./play.js";
@@ -42,6 +43,10 @@ const finder = new FindBox($("find-box"), {
   pull: (list) => change((off) => off.read(list)), ready: () => ready(), opened: () => pusher.close(),
 });
 const pusher = new PushBox($("push-box"), { tree: () => S.tree, opened: () => finder.close(), add: (push) => { change(() => { S.push = [...S.push, push]; }); toast("Pushed. Ask something."); } });
+const gaze = new Gaze($("gaze"), {
+  tree: () => S.tree, turns: () => S.turns, view: (turn) => S.views.get(turn), isOut: (part) => Boolean(S.off?.has(part)),
+  toggle: (part, out) => change((off) => off.set(part, out)), open: (part) => go(part), fail: say,
+});
 
 // ---- the model ----
 
@@ -74,6 +79,7 @@ async function refresh() {
 
 function forget() {
   finishMargin();
+  gaze.forget();
   sheet.close();
   S.tree = S.off = null;
   S.past = [];
@@ -231,6 +237,7 @@ const pushes = new Map();
 let asking;
 function tell(part, extra = "") {
   Object.assign(S, { part, extra });
+  gaze.point(part);
   const address = S.off.has(part) ? format(part) : where(part), out = S.off.has(part), within = !out && S.off.within(part), bend = !within && (out && bent(part) ? format(part).slice(where(part).length) || "closed" : !out && S.off.bentAt(part));
   const second = h("p.second");
   fill($("readout"), 
@@ -437,7 +444,7 @@ function hint(el, token) {
   fill(pop, 
     rows.length ? h("p.faint", null, "The likeliest words here") : "",
     ...rows.map(([text, p]) => { const bar = h("i"); bar.style.width = `${Math.max(1, p * 70)}px`; return h("div", null, h("span.word", null, visible(text)), bar, h("span", null, short(p))); }),
-    h("p.faint", null, "Press it: what each layer would have said"));
+    h("p.faint", null, "Press it: what each layer would have said, and what it looked back at"));
   pop.hidden = false;
   const at = el.getBoundingClientRect(), box = pop.getBoundingClientRect();
   pop.style.left = `${Math.max(8, Math.min(innerWidth - box.width - 8, at.left))}px`;
@@ -453,6 +460,7 @@ function finishMargin() {
   S.each = false;
   document.querySelector(".looked")?.classList.remove("looked");
   if (sheet.marginRows) sheet.margin(null);
+  gaze.close();
 }
 
 /** What each layer would have said at the place of one word. */
@@ -478,6 +486,7 @@ async function look(turn, side, i, el) {
     sheet.margin({ title: `said after each layer, at “${visible(seen.token)}”`, close: finishMargin, rows });
     S.marginPress = (n) => sheet.open(n);
     if (seen.note) toast(seen.note);
+    gaze.open(turn, side, i);
   } catch (error) { say(error); } finally { S.busy = null; drawBusy(); }
 }
 
@@ -604,7 +613,7 @@ addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !document.querySelector("dialog[open]")) {
     if (closeMenu()) return;
     if (S.busy) return S.busy.stop();
-    if (sheet.marginRows) return finishMargin();
+    if (sheet.marginRows || gaze.isOpen) return finishMargin();
     return sheet.close();
   }
   if (e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || document.querySelector("dialog[open]")) return;
