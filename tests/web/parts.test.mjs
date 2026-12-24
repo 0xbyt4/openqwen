@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { about, format, parse, problem, read, tidy } from "../../openqwen/web/address.js";
+import { covers, parseTime, timeText, timeWords } from "../../openqwen/web/time.js";
 import { wrap } from "../../openqwen/web/card.js";
 import { byLayer, stepWords, wordAt } from "../../openqwen/web/hunt.js";
 import { best, cover, sharesOf } from "../../openqwen/web/glance.js";
@@ -296,4 +297,52 @@ test("the largest places come first, and marks can be passed over", () => {
   assert.deepEqual(best([0.6, 0.001, -0.3, 0.1], "fwww", 3), [2, 3]);
   assert.deepEqual(sharesOf([1, 3], "fetched"), [0.25, 0.75]);
   assert.deepEqual(sharesOf([0.1, -0.3], "looked"), [0.1, -0.3]);
+});
+
+test("times and noise are written as the core writes them", () => {
+  const list = [["L12.attn@answer10-", "L12.attn@10-"], ["l12@THINK1-", "L12@think"], ["L12@1-", "L12@answer"], ["L12@-20", "L12@1-20"], ["L12@7-7", "L12@7"], ["L12@think-5", "L12@think1-5"],
+    ["L1-40~0.20#1@12-20", "L1-40~0.2#1@12-20"], ["L12~.5#0", "L12~0.5"], ["L12.mlp*2@read", "L12.mlp*2@read"], ["L1.S.N3=8@think3", "L1.S.N3=8@think3"], ["L5.E9.route~1#2@4-", "L5.E9.route~1#2@4-"], ["norm.final~0.1", "norm.final~0.1"]];
+  for (const [text, wanted] of list) {
+    assert.equal(format(parse(text)), wanted);
+    assert.equal(format(parse(wanted)), wanted);
+    assert.deepEqual(OffSet.from(big, [text]).list(), [wanted]);
+  }
+  for (const text of ["L12@", "L12@0", "L12@20-10", "L12@read5", "L12@-", "L12@soon", "L12~", "L12~-1", "L12~0.5#", "L12#3", "L12@think@read"]) assert.equal(parse(text), null, text);
+  assert.match(read("L12@soon", big).error, /not a time.*@think/);
+  assert.match(problem(parse("L12~0"), big), /changes nothing/);
+  assert.match(problem(parse("L1-4.ple@think"), big), /Layer 1 has no ple/);
+});
+
+test("a time knows its words and says itself in words", () => {
+  const at = (time, label) => covers(parseTime(time), label);
+  assert.deepEqual(["@11", "@12", "@20", "@21", "@think15"].map((l) => at("12-20", l)), [false, true, true, false, false]);
+  assert.deepEqual([at("think", "@think3"), at("think", "@3"), at("answer", "@3"), at("read", "@3"), at("10-", "@500"), at("10-", undefined)], [true, false, true, false, true, false]);
+  assert.deepEqual(["read", "think", "answer", "12-20", "12", "12-", "think4-6"].map((t) => timeWords(parseTime(t))),
+    ["while it reads", "while it thinks", "in the answer", "on words 12 to 20", "on word 12", "from word 12 on", "on words 4 to 6 of the thought"]);
+  assert.equal(timeText(parseTime("think7-7")), "think7");
+});
+
+test("one part can be changed in several ways and at several times", () => {
+  const all = ["L12@read", "L12@30-", "L12*2", "L12~0.1", "L12~0.3#4@think"];
+  const off = OffSet.from(big, all);
+  assert.deepEqual(off.list(), all);
+  assert.equal(off.bentAt(parse("L12")), "*2, ~0.1, off@30-, off@read, ~0.3#4@think");
+  assert.equal(off.has(parse("L12")), false);
+  assert.equal(off.has(parse("L12@30-")), true);
+  off.set(parse("L12~0.2"), true); // another size of the same noise takes its place
+  off.set(parse("L12@read"), false);
+  assert.deepEqual(off.list(), ["L12@30-", "L12*2", "L12~0.3#4@think", "L12~0.2"]);
+  off.set(parse("L12"), false);
+  assert.deepEqual(off.list(), []);
+  const out = OffSet.from(big, ["L12", "L12*2@think"]);
+  out.free(parse("L12"));
+  assert.deepEqual(out.list(), ["L12*2@think"]);
+});
+
+test("noise in every layer is the glass, and counts as all these layers", () => {
+  const off = OffSet.from(big, ["L1-40~0.2#1", "L3.attn", "L4@think"]);
+  assert.equal(format(off.drink), "L1-40~0.2#1");
+  assert.equal(sum(off, 0), "Out: 1 attention part. Out for a time: 1. Noise 0.2 everywhere");
+  assert.equal(off.counts().noisy, 40);
+  assert.equal(OffSet.from(big, ["L1-39~0.2"]).drink, undefined);
 });
