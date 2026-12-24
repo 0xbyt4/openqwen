@@ -295,7 +295,7 @@ export class Experts {
     if (held) this.#tellFace(format(this.#part(held)), held);
     else if (!map.made) this.#tellOffer(map);
     else if (group) this.#tellGroup(group);
-    else fill(this.panel, h("p", null, "Point at a square to meet the expert: the words that it was called for, in their sentences. Press to hold it."), h("p.faint", null, map.note), h("p.faint", null, "A word is a token here: a word, a piece of one, or a mark. The darker a square, the more words called it; the darkest are called for every fourth word or more."));
+    else fill(this.panel, h("p", null, "Point at a square to meet the expert: the words that it was called for, in their sentences. Press to hold it."), h("p.faint", null, map.note), h("p.faint", null, "A word is a token here: a word, a piece of one, or a mark. The stronger the green of a square, the more words called it; the strongest are called for every fourth word or more."));
   }
 
   #headline(map, group) {
