@@ -147,12 +147,15 @@ class Work(WithServer):
         push = [{"layer": 12, "from": "I am calm.", "to": "I am furious!", "strength": 2}]
         events = self.web.events({"messages": ASK, "settings": {"push": push}, "compare": True})
         said = {
-            s: "".join(e["text"] for e in events if e["event"] == "token" and e["side"] == s) for s in ("normal", "changed")
+            s: "".join(e["text"] for e in events if e["event"] == "token" and e["side"] == s)
+            for s in ("normal", "changed")
         }
         self.assertIn("Paris", said["normal"])
         self.assertNotEqual(said["normal"], said["changed"])
         for wrong in ({"layer": 1}, {"layer": "1", "from": "a", "to": "b"}, "x"):
-            self.assertEqual(self.web.call("POST", "/api/run", {"messages": ASK, "settings": {"push": [wrong]}})[0], 400)
+            self.assertEqual(
+                self.web.call("POST", "/api/run", {"messages": ASK, "settings": {"push": [wrong]}})[0], 400
+            )
 
     def test_a_question_waits_for_a_look_at_a_neuron(self) -> None:
         self.load()
@@ -339,7 +342,9 @@ class Folders(WithServer):
         (folder / "config.json").write_text('{"model_type": "qwen3_5"}')
         table = {"model.a": {"dtype": "U8", "shape": [size], "data_offsets": [0, size]}, "vision_tower.b": {"dtype": "U8", "shape": [9], "data_offsets": [size, size + 9]}}  # fmt: skip
         head = json.dumps(table).encode()
-        (folder / "model.safetensors").write_bytes(len(head).to_bytes(8, "little") + head)
+        with (folder / "model.safetensors").open("wb") as file:
+            file.write(len(head).to_bytes(8, "little") + head)
+            file.truncate(8 + len(head) + size + 9)  # a file with a hole: it takes no room on the disk
 
     def test_only_folders_under_a_root_can_be_loaded(self) -> None:
         self.make(self.root / "models" / "inside")
@@ -356,6 +361,7 @@ class Folders(WithServer):
         with (
             mock.patch.object(memory, "available", return_value=int(8e9)),
             mock.patch.object(memory, "biggest", return_value=[("otherprogram", int(28e9))]),
+            mock.patch.object(memory, "total", return_value=int(48e9)),
         ):
             row = self.web.call("GET", "/api/models")[1]["models"][0]
             status, answer = self.web.call("POST", "/api/load", {"folder": row["folder"]})
@@ -366,12 +372,27 @@ class Folders(WithServer):
             self.assertIn("otherprogram holds the most: 28 GB", text)
         self.assertIsNone(self.app.model.process)
 
+    def test_a_model_larger_than_the_mac_does_not_ask_to_close_programs(self) -> None:
+        with mock.patch.object(memory, "total", return_value=int(16e9)):
+            text = memory.refusal(int(24e9), int(8e9), [("otherprogram", int(5e9))])
+        self.assertIn("this Mac has 16 GB", text)
+        self.assertNotIn("otherprogram", text)
+
+    def test_a_folder_with_a_gguf_file_says_why_it_cannot_be_opened(self) -> None:
+        folder = self.root / "models" / "other-form"
+        folder.mkdir(parents=True)
+        (folder / "model.gguf").write_bytes(b"GGUF")
+        row = self.web.call("GET", "/api/models")[1]["models"][0]
+        self.assertEqual((row["name"], row["opens"]), ("other-form", False))
+        self.assertIn("GGUF", row["problem"])
+
     def test_the_loaded_model_makes_room_and_stays_when_the_next_one_does_not_fit(self) -> None:
         for name, size in (("now", 20), ("next", 24), ("huge", 60)):
             self.make(self.root / "models" / name, size=size * 10**9)
         self.app.model.folder = next(f for f in self.app.folders() if f.name == "now")
         self.app.model.state = "ready"
-        with mock.patch.object(memory, "available", return_value=int(8e9)):
+        plenty = mock.patch.object(memory, "total", return_value=int(96e9))
+        with plenty, mock.patch.object(memory, "available", return_value=int(8e9)):
             rows = {r["name"]: r for r in self.web.call("GET", "/api/models")[1]["models"]}
             self.assertIsNone(rows["next"]["problem"])
             self.assertIn("28 GB can be had", rows["huge"]["problem"])

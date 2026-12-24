@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-from openqwen import atlas, memory, worker
+from openqwen import atlas, memory, places, worker
 from openqwen.store import KINDS, NAME_LIMIT, Store
 
 WEB = Path(__file__).parent / "web"
@@ -50,18 +50,20 @@ class Folder:
 
 
 def scan(roots: list[Path]) -> list[Folder]:
-    """The model folders: a root itself, or a folder straight below one. A link that leads out of its root is left out."""
+    """The model folders in the places that `places.folders` knows. A link that leads out of its root is left out."""
     found: dict[Path, Folder] = {}
     for root in roots:
         root = root.expanduser().resolve()
         if not root.is_dir():
             continue
-        for path in [root, *sorted(p for p in root.iterdir() if p.is_dir())]:
+        for path in places.folders(root):
             real = path.resolve()
-            if not real.is_relative_to(root) or real in found or not (real / "config.json").is_file():
+            if not real.is_relative_to(root) or real in found:
                 continue
-            if any(real.glob("*.safetensors")):
+            if (real / "config.json").is_file() and any(real.glob("*.safetensors")):
                 found[real] = describe(real)
+            elif any(real.glob("*.gguf")):
+                found[real] = Folder(real, places.name(real), "gguf", 0, 0, places.GGUF)
     return sorted(found.values(), key=lambda f: f.problem is not None)  # the ones that can be opened come first
 
 
@@ -81,9 +83,10 @@ def describe(folder: Path) -> Folder:
         config = json.loads((folder / "config.json").read_text("utf-8"))
         kind = str(config.get("model_type", "unknown"))
         size = sum(p.stat().st_size for p in folder.glob("*.safetensors"))
-        return Folder(folder, folder.name, kind, memory.need(folder), size, unfit(folder))
+        problem = unfit(folder)
+        return Folder(folder, places.name(folder), kind, 0 if problem else memory.need(folder), size, problem)
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
-        return Folder(folder, folder.name, "unknown", 0, 0, f"Its files cannot be read: {error}")
+        return Folder(folder, places.name(folder), "unknown", 0, 0, f"Its files cannot be read: {error}")
 
 
 ENDED = "The process that held the model ended. The memory may have run out."
