@@ -7,6 +7,7 @@ from openqwen import pushes
 from openqwen.address import NEURONS, AddressError, check
 from openqwen.inside import FRAME, MARK, as_message, as_tokens, inside_of
 from openqwen.scan import ORDINARY, Group, Scan, columns, neuron_points, ordinary, usual, values_by_group
+from openqwen.weigh import silence
 from openqwen.weigh import weigh as _weigh
 
 LIMIT = 60
@@ -278,6 +279,7 @@ def describe(lab, address):
         "ran": round(len(fired) / len(inside_text), 3),
         "usual": round(float(own[n] / level), 2) if level else 0.0,
         "length": round(float(mx.linalg.norm(columns(inside, group)[:, n])), 3),
+        "trust": inside.kept.get("trust", {}).get(group.layer),
         "note": note,
     }
 
@@ -287,6 +289,42 @@ def weigh(lab, address, text=None, tokens=None, off=()):
     inside = inside_of(lab)
     group, n = one_neuron(inside, address)
     return _weigh(inside, group, n, _text(inside, text, tokens), off)
+
+
+TRUST_TEXT = "The patient has a fever and a cough, so the doctor gave him an antibiotic."
+
+
+def trust(lab, layers=8, each=4):
+    """How far the words read from the weights can be believed, layer by layer: `{layer: correlation}`, measured on this model.
+
+    In some layers the strongest neurons of a text are switched off one by one. The change of all words' scores at the neuron's
+    strongest place is compared with the push that the weights tell. 1 is the same picture, 0 is none. The layers in between are
+    drawn as straight lines.
+    """
+    inside = inside_of(lab)
+
+    def measure():
+        text = as_message(inside, TRUST_TEXT)
+        normal = inside.forward(text.tokens, fine=True)
+        mx.eval(normal)
+        scan = Scan(inside, text)
+        known = {}
+        for layer in sorted({round(n) for n in np.linspace(1, inside.layers, layers)}):
+            here = [(g, d) for g, d in scan.deeds.items() if g.layer == layer]
+            level = {g: max(usual(inside, g)[1], 1e-30) for g, _ in here}
+            best = [(float(d.peak[n] / level[g]), g, int(n)) for g, d in here for n in np.argsort(-d.peak)[:each]]
+            fits = []
+            for _, g, n in sorted(best, key=lambda b: -b[0])[:each]:
+                place, value = int(scan.deeds[g].where[n]), float(scan.deeds[g].value[n])
+                off = inside.forward(text.tokens, silence(g, n), fine=True)
+                real = np.array(inside.readout.scores((normal[place] - off[place])[None])[0].astype(mx.float32))
+                told = np.array(pushes.pushes(inside, pushes.direction(inside, g, n)[None])[0]) * np.sign(value)
+                fits.append(float(np.corrcoef(real, told)[0, 1]) if real.any() else 0.0)
+            known[layer] = float(np.median(fits))
+        rows = range(1, inside.layers + 1)
+        return {n: round(float(v), 2) for n, v in zip(rows, np.interp(rows, list(known), list(known.values())))}
+
+    return inside.kept_or("trust", measure)
 
 
 def callers(lab, texts, limit=5, off=()):

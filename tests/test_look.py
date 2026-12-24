@@ -17,6 +17,7 @@ from openqwen.inside import WORD, Inside, as_message
 from openqwen.points import Points
 from openqwen.switches import Switches
 from openqwen.weigh import silence
+from tools.prove_look import fire_by_hand, states_before_mlp
 
 TEXT = "Rain fell on the old town, and nobody went out before noon."
 
@@ -39,23 +40,6 @@ def models(change=in_float32):
 
 def as_built(model):
     return model
-
-
-def fire_by_hand(model, layer, group, state):
-    """The neurons of a group from the state before the feed-forward part, with plain matrix products."""
-    block = model.model.layers[layer - 1]
-    if "mlp_hyper_connection" in block:
-        x = block.mlp_hyper_connection(state)[0]
-    else:
-        x = block.post_attention_layernorm(state)
-    mlp = block.mlp
-    part = {"N": mlp, "S": mlp.get("shared_expert"), "E": mlp.get("switch_mlp")}[group.kind]
-    gate, up = (part[name]["weight"] for name in ("gate_proj", "up_proj"))
-    if group.kind == "E":
-        gate, up = gate[group.expert], up[group.expert]
-    x, gate, up = (np.array(a.astype(mx.float32)) for a in (x[0], gate, up))
-    opening = x @ gate.T
-    return opening * np.array(mx.sigmoid(mx.array(opening))) * (x @ up.T)
 
 
 class Tree(unittest.TestCase):
@@ -125,16 +109,13 @@ class Values(unittest.TestCase):
         for name, model in models():
             with self.subTest(name):
                 ins = inside(model)
-                states = {}
-                norm = "mlp_hyper_connection.hc_norm" if name == "streams" else "post_attention_layernorm"
-                before = [f"L{n}.norm.{norm}" for n in range(1, ins.layers + 1)]
                 text = as_message(ins, TEXT)
-                ins.forward(text.tokens, (before, lambda n, v, a: states.update({int(n[1:].split(".")[0]): a["before"]})))
+                states = states_before_mlp(ins, text.tokens)
                 found = neurons.find(ins, "text", text=TEXT, limit=40)["neurons"]
                 self.assertEqual(len(found), 40)
                 for row in found:
                     group, n = neurons.one_neuron(ins, row["address"])
-                    by_hand = fire_by_hand(model, group.layer, group, states[group.layer])[row["where"], n]
+                    by_hand = fire_by_hand(model, group, states[group.layer])[row["where"], n]
                     self.assertAlmostEqual(row["value"], float(by_hand), delta=2e-4 * max(1, abs(by_hand)))
                     self.assertEqual(text.kinds[row["where"]], WORD)
 
@@ -228,6 +209,15 @@ class Pushes(unittest.TestCase):
 
 
 class Weight(unittest.TestCase):
+    def test_trust_is_full_after_the_last_layer_of_one_stream(self):
+        for name, model in models():
+            with self.subTest(name):
+                told = neurons.trust(inside(model))
+                self.assertEqual(len(told), model.args.num_hidden_layers)
+                self.assertTrue(all(-1 <= v <= 1 for v in told.values()))
+                if name != "streams":
+                    self.assertGreater(told[max(told)], 0.95)
+
     def test_silence_is_the_switch(self):
         for name, model in models(as_built):
             with self.subTest(name):
