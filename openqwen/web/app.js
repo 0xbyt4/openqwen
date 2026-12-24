@@ -37,7 +37,7 @@ const shelf = new Shelf({
   dare: (d) => { S.dare = d; if (d.ask) $("question").value = d.ask; drawAgain(); $("question").focus(); },
 });
 const finder = new FindBox($("find-box"), {
-  tree: () => S.tree, off: () => S.off, push: () => S.push, go: (address) => go(parse(address)),
+  tree: () => S.tree, off: () => S.off, push: () => S.push, folder: () => S.model.folder, go: (address) => go(parse(address)),
   toggle: (address, out) => change((off) => off.set(parse(address), out)),
   pull: (list) => change((off) => off.read(list)), ready: () => ready(), opened: () => pusher.close(),
 });
@@ -329,7 +329,7 @@ async function run(body, sides, grow, told = {}) {
   drawBusy();
   let prompt = null;
   try {
-    for await (const e of events(body, abort.signal)) {
+    for await (const e of events({ ...body, folder: S.model.folder }, abort.signal)) {
       if (e.event === "error" && e.side && sides[e.side]) { Object.assign(sides[e.side], { end: "error", wrong: e.text }); grow(e.side); }
       else if (e.event === "parted") told.said = e.said;
       else if (e.event === "start") prompt = e.ids ?? null;
@@ -487,7 +487,7 @@ async function look(turn, side, i, el) {
   try {
     S.busy = { stop: () => {} };
     drawBusy();
-    const seen = await call("POST", "/api/look", { tokens: [...turn.prompt, ...turn[side].tokens.map((t) => t.id)], position: turn.prompt.length + i, off: side === "changed" ? turn.off : [], push: side === "changed" ? turn.push ?? [] : [] });
+    const seen = await call("POST", "/api/look", { tokens: [...turn.prompt, ...turn[side].tokens.map((t) => t.id)], position: turn.prompt.length + i, off: side === "changed" ? turn.off : [], push: side === "changed" ? turn.push ?? [] : [], folder: turn.folder });
     finishMargin();
     el.classList.add("looked");
     let first = null; // the layer from which on the word stays the likeliest
@@ -640,6 +640,7 @@ addEventListener("keydown", (e) => {
   if (act) { e.preventDefault(); act(); }
 });
 setInterval(() => { if (!document.hidden && !S.busy && S.state !== "loading") refresh(); }, 8000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden && !S.busy && S.state !== "loading") refresh(); });
 
 await refresh();
 drawPicker();

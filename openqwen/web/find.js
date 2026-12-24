@@ -52,7 +52,7 @@ export class FindBox {
     this.button.disabled = true;
     const about = { text: { text }, difference: { text, other }, words: { words: text.split(",").map((w) => w.trim()).filter(Boolean) } }[this.kind];
     try {
-      this.found = await call("POST", "/api/find", { kind: this.kind, ...about, off: this.hooks.off().list(), push: this.hooks.push(), limit: 60 });
+      this.found = await call("POST", "/api/find", { kind: this.kind, ...about, off: this.hooks.off().list(), push: this.hooks.push(), folder: this.hooks.folder(), limit: 60 });
       this.#draw();
     } catch (error) { fill(this.results, h("p.wrong", null, error.message)); }
     this.button.disabled = false;

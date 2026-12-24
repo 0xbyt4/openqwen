@@ -199,6 +199,13 @@ class Work(WithServer):
             self.assertEqual(self.web.call("POST", "/api/run", {"messages": ASK})[0], 409)
         self.load()
 
+    def test_a_page_that_shows_another_model_is_told(self) -> None:
+        self.load()
+        for path, body in (("run", {"messages": ASK}), ("look", {"tokens": [1, 2], "position": 1}), ("find", {"kind": "text", "text": "a"})):  # fmt: skip
+            status, answer = self.web.call("POST", f"/api/{path}", {**body, "folder": "/stand-in/dense"})
+            self.assertEqual((status, "another page" in answer["error"]), (409, True))
+        self.assertIn("Paris", str(self.web.events({"messages": ASK, "folder": "/stand-in/experts"})))
+
     def test_a_question_waits_for_an_answer_that_nobody_hears(self) -> None:
         """The page was loaded again in the middle of an answer, and the next question comes at once."""
         self.load()

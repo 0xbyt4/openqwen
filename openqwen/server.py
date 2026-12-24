@@ -460,6 +460,13 @@ class Handler(BaseHTTPRequestHandler):
             raise Refused("The body must be a JSON object.", 400)
         return body
 
+    def asked(self) -> dict:
+        """The fields of a question to the model. A page names the model that it shows: another page may have opened a different one."""
+        body, now = self.fields(), self.app.model.folder
+        if now and body.get("folder", str(now.path)) != str(now.path):
+            raise Refused(f"{now.name} is open now: another page opened it. Ask again.")
+        return body
+
     def head(self, status: int, kind: str, length: int | None) -> None:
         self.started = True
         self.send_response(status)
@@ -527,11 +534,11 @@ class Handler(BaseHTTPRequestHandler):
                 app.model.stop()
                 self.reply(app.state())
             case ["api", "run"]:
-                self.stream(run_job(self.fields()))
+                self.stream(run_job(self.asked()))
             case ["api", "look"]:
-                self.reply(app.model.answer(look_job(self.fields())))
+                self.reply(app.model.answer(look_job(self.asked())))
             case ["api", "find"]:
-                self.reply(app.model.answer(find_job(self.fields())))
+                self.reply(app.model.answer(find_job(self.asked())))
             case _:
                 raise Refused("No such call.", 404)
 
