@@ -13,6 +13,7 @@ can listen at one point: they are asked in order, each gets what the one before 
 Values, for B rows of T tokens:
 
     L12.in, L12.out        (B, T, streams * hidden)     about of .out: before = what came in
+    L12.attn.in            (B, T, hidden)               what goes into the attention, after the norm (or the mixer) before it
     L12.attn.heads         (B, T, heads, width)
     L12.attn.out           (B, T, hidden)               gates = (B, T, streams), only in a model with streams
     L12.mlp.out            (B, T, hidden)               gates, the same
@@ -89,6 +90,8 @@ class PartTap(Tap):
     def around(self, inner, x, *args, **kwargs):
         if self.part == "mlp":
             self.seen["mlp_in"] = x
+        elif self.part == "attn":
+            x = self.at("attn.in", x)
         gates = self.seen.get("gates") if self.part != "ple" else None
         about = {} if gates is None else {"gates": gates}
         return self.at(f"{self.part}.out", inner(x, *args, **kwargs), **about)
@@ -327,8 +330,10 @@ class Points:
             attention, last, heads = layer.linear_attn, layer.linear_attn.out_proj, layer.linear_attn.num_v_heads
         else:
             attention, last, heads = layer.self_attn, layer.self_attn.o_proj, layer.self_attn.num_attention_heads
+        whole_attention = part("attn", attention, layer.get("attn_hyper_connection"))
+        self._add(f"L{n}.attn.in", whole_attention[0])
         self._add(f"L{n}.attn.heads", (last, partial(HeadsTap, self, n, heads)))
-        self._add(f"L{n}.attn.out", *part("attn", attention, layer.get("attn_hyper_connection")))
+        self._add(f"L{n}.attn.out", *whole_attention)
         mlp = layer.mlp
         mlp_spots = part("mlp", mlp, layer.get("mlp_hyper_connection"))
         if "switch_mlp" in mlp:
