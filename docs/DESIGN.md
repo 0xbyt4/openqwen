@@ -102,9 +102,59 @@ lab.neuron(address)                        # what is known of one neuron: the wo
   the share of probability that the switches moved, from 0 to 1, so that one sees them work before a word differs. Then once
   `{"event": "parted", "i", "said": {"normal": [text, p in the normal model, p in the changed one], "changed": [...]}}`.
 - What cannot run (a bad address, setting or push, a conversation that the chat template refuses) raises before the first event.
-- `look`: `{"token", "layers": [{"n", "top": [[text, p], ...], "rank_of_token", "attn", "mlp"}]}`: `attn` and `mlp` say how much
-  each part changed the hidden state there (a norm ratio).
-- `find`: `{"neurons": [{"address", "value", "token", "where"}], "scanned", "note"}`, strongest first.
+- `look`: `{"token", "decided", "layers": [{"n", "top": [[text, p], ...], "rank_of_token", "p_of_token", "attn", "mlp"}]}`.
+  `position` is the place of the said word in `tokens`; the state read is the one before it. `attn` and `mlp` say how much each
+  part changed the hidden state there (a norm ratio). `decided` is the first layer from which the final favourite stays first.
+- `find(kind, limit, off, ...)`: `{"neurons": [{"address", "value", "token", "where", ...}], "scanned", "left_out", "note"}`, best
+  first. Kinds: `text` (`text`, or `tokens`; `at`: only these places), `difference` (`text`, `other`), `words` (`words`), `like`
+  (`address`: neurons that write the same or the opposite), `single` (`layer`, `experts`: neurons that push hardest to one word).
+- `neuron(address)`: `{"address", "up", "down", "fired": [{"value", "around"}], "above_zero", "ran", "usual", "trust", "note"}`.
+
+More that reads, as functions that take the `Lab` (hold `lab.lock`):
+
+| Call | Answer |
+|---|---|
+| `lens.decisions(lab, tokens, start, off)` | for every word: the layer where the model made up its mind, and the first that saw the word coming |
+| `neurons.trace(lab, address, text or tokens, off)` | one neuron's value on every token, to colour a text |
+| `neurons.weigh(lab, address, text or tokens, off)` | what switching it off changes, against others of the same strength |
+| `neurons.trust(lab)` | layer by layer, how far words read from the weights can be believed |
+| `neurons.callers(lab, {name: text, ...})` | the experts that one text calls and the others do not |
+
+## What the reading means
+
+**After this layer** (the lens). The state after the layer goes straight through the model's own last steps. With one stream these are
+the last norm and the output layer. Qwen4 has four streams, and no single one is "the" state: its last step is a mixer that
+norms each stream, weighs it entry by entry and takes the mean. The lens uses that mixer for every layer. At the last layer the
+result is the model's own, bit for bit. Before that it is a question that the model never asks itself: the mixer was trained
+for the last layer only, so early layers can look like nonsense and still carry what later layers use.
+
+A chance in the lens can differ from the one shown in the talk. The model computes in 16 bits, where scores near 20 go in steps of
+0.125, and it rounds differently when it reads a text at once and word by word. On the small model the same place
+differed by up to 0.10 between the model's own two ways.
+
+**Pushes towards a word.** A neuron writes its value times a fixed column. In Qwen4 four gates, different for each token, spread that
+over the streams. The push of a neuron on a word is what one unit of it adds to the word's score on the straight way to the
+output, less the mean over all words, in standard deviations over the vocabulary. The approximations:
+1. The layers in between read the neuron too. That is left out, and it is the large error in early layers.
+2. With four streams the gates and the mixer's weights depend on the token. The mean over an ordinary text stands for them.
+3. A value can be below zero. Then the two lists of words change places; `sign` says which side is meant.
+
+`trust` measures the whole error: it switches strong neurons off and correlates the real change of all scores with the push. On the
+small model it is 1.00 in layer 24, 0.72 in layer 20, 0.46 in layer 16 and about 0.1 up to layer 10.
+
+**Fired on a text.** The *strength* of a neuron is the size of what it adds: value, times the length of its column, times its expert's
+weight. `lift` is its largest strength on a word of the text, over its usual strength on ordinary text and the layer's level.
+Marks and the chat frame are never the place of a find. `left_out` counts what a plain list of the strongest would have shown
+instead: neurons that peak on the frame or on marks, or are strong on anything.
+
+A scan reads one layer at a time and keeps seven numbers for a neuron that ran (28 bytes and a little more), whatever the length of the text:
+at most 0.2 GB if every one of Qwen4's 5,263,360 neurons ran. A text is read up to 1,024 tokens.
+
+**Does it matter?** `weigh` switches the neuron off and measures how far the chances of the next words move (Kullback-Leibler, mean over
+the places). It does the same with up to eight neurons drawn from those of the same layer that were about as strong on the same
+text. This runs in float32: in 16 bits the rounding alone moves the chances by about 0.0003, more than most neurons do. On the
+small model a neuron drawn from all moved them by 0.000007 (median) and a found one by 0.0025, but the found one beat only 35 of 52
+neurons of its own strength. So a find is strong and special to the text; it is often not more important than another strong one.
 
 ## HTTP
 

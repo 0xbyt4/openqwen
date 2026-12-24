@@ -249,8 +249,7 @@ def trace(lab, address, text=None, tokens=None, off=()):
                 for place, row in zip(places, rows):
                     values[place] = float(row[n])
 
-    points = [p for p in neuron_points(inside.points, [group.layer]) if p.endswith({"N": ".neurons", "S": ".shared", "E": ".experts"}[group.kind])]
-    inside.forward(read.tokens, (points, listen), off=off)
+    inside.forward(read.tokens, (neuron_points(inside.points, [group.layer]), listen), off=off)
     words = [{"text": inside.word(t), "value": v, "kind": k} for t, v, k in zip(read.tokens, values, read.kinds)]
     return {"address": group.address(n), "words": words}
 
