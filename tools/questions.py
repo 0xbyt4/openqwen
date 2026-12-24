@@ -91,7 +91,7 @@ RIGHT = {
         ("What is 12 + 15?", number(27)),
         ("What is 9 times 6?", number(54)),
         ("What is 100 minus 37?", number(63)),
-        ("What is 81 divided by 9?", number(9)),
+        ("What is 72 divided by 9?", number(8)),
         ("What is half of 50?", number(25)),
         ("What is 14 + 28?", number(42)),
         ("What is 6 times 7?", number(42)),
