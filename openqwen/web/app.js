@@ -230,6 +230,13 @@ async function keepSet() {
 
 const bendWords = (ending) => (ending.startsWith("*") ? `times ${ending.slice(1)}` : ending.startsWith("=") ? `held at ${ending.slice(1)}` : ending);
 
+/** How far the words read from a neuron's weights can be believed. Measured by switching neurons off, on Qwen4 and on a small model:
+ *  the real change of all words went with these words by about 0 in the first half of the layers, and by 0.3 to 0.7 up to nine tenths. */
+function early(part) {
+  const depth = part.layers[0] / S.tree.layers.length;
+  return depth <= 0.5 ? "This early, these words say almost nothing about what it does." : depth <= 0.9 ? "Here these words tell only a part of what it does." : "";
+}
+
 const pushes = new Map();
 let asking;
 function tell(part, extra = "") {
@@ -245,7 +252,7 @@ function tell(part, extra = "") {
   if (!["neuron", "expertNeuron", "sharedNeuron"].includes(part.kind)) return;
   const show = (n) => {
     const words = (list) => list.slice(0, 6).map(([t]) => h("span.word", null, t.trim() || JSON.stringify(t)));
-    if (n.up?.length) second.append(h("span.faint", { title: n.note ?? "" }, "pushes towards "), ...words(n.up), h("span.faint", null, " away from "), ...words(n.down ?? []));
+    if (n.up?.length) second.append(h("span.faint", { title: n.note ?? "" }, "pushes towards "), ...words(n.up), h("span.faint", null, " away from "), ...words(n.down ?? []), early(part) ? h("span.faint", null, ` ${early(part)}`) : "");
     else second.append(h("span.faint", null, n.note ?? ""));
     const around = n.fired?.[0]?.around;
     if (around) second.append(h("span.faint", { title: "On a page of ordinary text." }, " fired most at "), h("span", null, `…${around[0].slice(-22)}`), h("b", null, around[1]), h("span", null, `${around[2].slice(0, 14)}…`));
@@ -498,7 +505,7 @@ async function look(turn, side, i, el) {
       return [l.n, { text: visible(text), note: short(p), mark: l.n === first, faint: l.rank_of_token !== 0,
         title: `After layer ${l.n}: ${l.top.map(([t, q]) => `${visible(t)} ${short(q)}`).join(", ")}. “${visible(seen.token)}” is number ${number(l.rank_of_token + 1)} in its list. In this layer ${change}.` }];
     }));
-    sheet.margin({ title: `said after each layer, at “${visible(seen.token)}”`, close: finishMargin, rows });
+    sheet.margin({ title: `“${visible(seen.token)}” after each layer, ${side} model`, close: finishMargin, rows });
     S.marginPress = (n) => sheet.open(n);
     if (seen.note) toast(seen.note);
   } catch (error) { say(error); } finally { S.busy = null; drawBusy(); }
