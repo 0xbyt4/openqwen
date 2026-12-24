@@ -95,7 +95,7 @@ lab.neuron(address)                        # what is known of one neuron: the wo
   null, "keep": [questions], "seconds"}`. Events: `{"event": "hunt", "step", "runs", ...}` with the steps `start` (`answer`), `others`
   (`question`), `back` (`layer`), `try` (`count`, `set`, `p`, `says`, `met`), `again` (`answer`), `found` (`set`, `answer`, `broken`, `others`), `proof`
   (`put_back`); the last one is `{"event": "hunted", "reason": "found" | "nothing" | "late" | "stopped", "set", "before", "after", "needed",
-  "others": [{"question", "before", "after", "same"}], "plain": {"places", "flips", "moved"}, "also", "nearest", "note"}`.
+  "others": [{"question", "before", "after", "same", "kept"}], "plain": {"places", "flips", "moved"}, "also", "nearest", "note"}`.
 - `anatomy()`: `{"model": {"name", "type", "layers", "hidden", "vocab", "bytes"}, "layers": [{"n": 12, "attention":
   "linear" | "full", "heads", "mlp": "dense" | "experts", "neurons", "experts", "shared": bool, "ple": bool, "norms":
   [...]}], "norms": [...], "neurons_total"}`.
@@ -175,13 +175,14 @@ neurons of its own strength. So a find is strong and special to the text; it is 
    that can be put back is put back.
 3. **Ask again**. The question is asked anew with the set off. A model can come to the same word another way ("Paris" becomes "The capital
    of France is Paris"); that place then joins the hunt.
-4. **Look around**. Ten other questions, and those that the person asked before, are answered too. If some of their answers change, these answers join the hunt
-   as things to keep, and the search starts again, at most three times. The set that changes fewest other answers wins, then the smaller one.
+4. **Look around**. Ten other questions, and those that the person asked before, are answered too. If the word that matters is lost in some (Berlin, 12, blue), these places join the hunt
+   as things to keep, and the search starts again, at most three times. The set that loses fewest other answers wins, then the smaller one.
 5. **Prove**. All that the page claims comes from real runs at temperature 0: the new answer, each part put back once (a part that is not missed stays
    in the model), the other questions. Only the number about plain text comes from one pass over the ordinary text.
 
 "The fewest I found" is all that can be said: to prove that no smaller set exists one would have to try all of them. What is shown is that no
-single part of the set can be put back. "Changed" means another text, not a wrong one.
+single part of the set can be put back. An answer counts as "still there" when the word that matters is in it, also in
+other words; for a question of the person's own only the same text counts. A word that is only spelled wrong ("Shakespear") does not count as gone.
 
 The hunt asks without thinking and at temperature 0. It ends when the time is over, when nothing helps any more, or when it is stopped, and
 then says how near it came.
