@@ -185,6 +185,28 @@ class Work(WithServer):
         self.assertEqual(state["state"], "empty")
         self.assertIn("ended", state["message"])
 
+    def test_a_process_that_dies_while_idle_is_noticed(self) -> None:
+        for ask in (lambda: self.web.call("POST", "/api/run", {"messages": ASK})[1]["error"], lambda: self.web.call("GET", "/api/state")[1]["message"]):  # fmt: skip
+            self.load()
+            self.app.model.process.kill()
+            self.app.model.process.join()
+            self.assertIn("ended", ask())
+            self.assertEqual(self.app.model.state, "empty")
+        self.load()
+        with mock.patch.object(self.app.model, "notice"):  # it dies between the look at it and the question
+            self.app.model.process.kill()
+            self.app.model.process.join()
+            self.assertEqual(self.web.call("POST", "/api/run", {"messages": ASK})[0], 409)
+        self.load()
+
+    def test_a_question_waits_for_an_answer_that_nobody_hears(self) -> None:
+        """The page was loaded again in the middle of an answer, and the next question comes at once."""
+        self.load()
+        asked = self.app.model.ask({"op": "run", "messages": ASK, "off": ["L1-40"], "settings": {"max_tokens": 8000}, "compare": False})  # fmt: skip
+        next(asked)
+        asked.close()
+        self.assertIn("Paris", str(self.web.events({"messages": ASK})))
+
     def test_look_find_and_neuron(self) -> None:
         self.load()
         rows = self.web.call("POST", "/api/look", {"tokens": [1, 2, 3], "position": 2, "off": []})[1]["layers"]
@@ -202,6 +224,8 @@ class Work(WithServer):
         self.assertEqual(self.web.call("PUT", path, {"off": ["L1"]})[0], 200)
         items = self.web.call("GET", "/api/oddities")[1]["items"]
         self.assertEqual([(i["name"], i["value"]) for i in items], [(name, {"off": ["L1"]})])
+        self.assertEqual(self.web.call("PUT", "/api/chats/half", {"text": "\ud83d"})[0], 200)
+        self.assertEqual(self.web.call("DELETE", "/api/chats/half")[0], 200)
         self.assertEqual({p.parent for p in self.root.rglob("*.json")}, {self.root / "data" / "oddities"})
         self.assertEqual(self.web.call("DELETE", path)[0], 200)
         self.assertEqual(self.web.call("GET", path)[0], 404)
@@ -241,6 +265,18 @@ class Folders(WithServer):
             self.assertIn("8.0 GB can be had", text)
             self.assertIn("otherprogram holds the most: 28 GB", text)
         self.assertIsNone(self.app.model.process)
+
+    def test_the_loaded_model_makes_room_and_stays_when_the_next_one_does_not_fit(self) -> None:
+        for name, size in (("now", 20), ("next", 24), ("huge", 60)):
+            self.make(self.root / "models" / name, size=size * 10**9)
+        self.app.model.folder = next(f for f in self.app.folders() if f.name == "now")
+        self.app.model.state = "ready"
+        with mock.patch.object(memory, "available", return_value=int(8e9)):
+            rows = {r["name"]: r for r in self.web.call("GET", "/api/models")[1]["models"]}
+            self.assertIsNone(rows["next"]["problem"])
+            self.assertIn("28 GB can be had", rows["huge"]["problem"])
+            self.assertEqual(self.web.call("POST", "/api/load", {"folder": rows["huge"]["folder"]})[0], 409)
+        self.assertEqual(self.app.model.folder.name, "now")
 
     def test_a_type_that_the_core_does_not_know_is_refused(self) -> None:
         self.make(self.root / "models" / "other")

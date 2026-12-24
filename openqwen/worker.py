@@ -7,6 +7,9 @@ from collections.abc import Callable
 from multiprocessing.connection import Connection
 
 
+CACHE = 1 << 30  # bytes that MLX may keep for its next arrays. Without a limit it kept more than twice what a search needed.
+
+
 def run(lab, job: dict, emit: Callable[[dict], None], stop: threading.Event) -> None:
     """One answer, or the normal and the changed model's answers to the same question."""
     if job["compare"]:
@@ -44,10 +47,11 @@ def main(pipe: Connection, folder: str, stand_in: bool, cpu: bool) -> None:
         if stand_in:
             from openqwen.fake import load, read
         else:
-            if cpu:
-                import mlx.core as mx
+            import mlx.core as mx
 
+            if cpu:
                 mx.set_default_device(mx.cpu)
+            mx.set_cache_limit(CACHE)
             from openqwen.anatomy import read
             from openqwen.load import load
         send({"tree": read(folder)})  # from the files' headers, long before the weights are there
