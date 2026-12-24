@@ -1,0 +1,51 @@
+"""Things that a person keeps: one JSON file each, in the data folder."""
+
+import hashlib
+import json
+import os
+import time
+from pathlib import Path
+
+KINDS = ("recipes", "chats", "oddities", "records")
+NAME_LIMIT = 120
+
+
+class Store:
+    def __init__(self, folder: Path) -> None:
+        self.folder = folder
+
+    def _path(self, kind: str, name: str) -> Path:
+        if kind not in KINDS:
+            raise KeyError(kind)
+        # The name can hold any character, so the file is called by its hash and the name is kept inside.
+        return self.folder / kind / f"{hashlib.sha256(name.encode()).hexdigest()[:24]}.json"
+
+    def all(self, kind: str) -> list[dict]:
+        found = []
+        for path in (self.folder / kind).glob("*.json"):
+            try:
+                item = json.loads(path.read_text("utf-8"))
+                found.append({"name": str(item["name"]), "saved": float(item["saved"]), "value": item["value"]})
+            except (OSError, ValueError, KeyError, TypeError):
+                continue  # a file that somebody else wrote or that was cut short: the others still count
+        return sorted(found, key=lambda item: -item["saved"])
+
+    def get(self, kind: str, name: str) -> dict | None:
+        path = self._path(kind, name)
+        return json.loads(path.read_text("utf-8")) if path.exists() else None
+
+    def put(self, kind: str, name: str, value: object) -> dict:
+        path = self._path(kind, name)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        item = {"name": name, "saved": time.time(), "value": value}
+        part = path.with_suffix(f".{os.getpid()}.{time.monotonic_ns()}.part")
+        part.write_text(json.dumps(item, ensure_ascii=False), "utf-8")
+        part.replace(path)
+        return item
+
+    def delete(self, kind: str, name: str) -> bool:
+        path = self._path(kind, name)
+        if not path.exists():
+            return False
+        path.unlink()
+        return True
