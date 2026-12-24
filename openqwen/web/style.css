@@ -124,7 +124,7 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(280p
 .back { background: var(--off); border-color: var(--off); color: var(--on-off); padding: 3px 11px; }
 .picker { padding: 7vh 32px 32px; overflow-y: auto; max-width: 720px; }
 .picker.slim { padding: 8px 16px; }
-.picker > * + * { margin-top: 14px; }
+.picker > * + *, .no-model > * + * { margin-top: 14px; }
 .models { list-style: none; padding: 0; display: grid; gap: 6px; }
 .model-row { width: 100%; text-align: left; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 14px; padding: 11px 14px; }
 .model-row strong { font-weight: 600; }
