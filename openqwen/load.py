@@ -1,0 +1,198 @@
+"""Loading a model folder: mlx-vlm's language model, without the part for pictures, and its tokenizer."""
+
+import json
+import threading
+from contextlib import contextmanager
+from pathlib import Path
+
+import mlx.core as mx
+
+from openqwen.points import Points
+from openqwen.switches import Switches
+
+TYPES = ("qwen3_5", "qwen3_5_moe", "qwen4_exp", "qwen4_moe")
+BUFFERS = ("layer_multipliers", "ngram_heads_offsets", "ngram_heads_vocab_sizes")
+
+
+class LoadError(ValueError):
+    """The folder cannot be loaded. The text is a sentence for the person."""
+
+
+class Lab:
+    """One loaded model and all that can be done with it. One thing at a time: `lock` is held while the model computes."""
+
+    def __init__(self, folder, language_model, tokenizer, ends):
+        self.folder = Path(folder)
+        self.language_model = language_model
+        self.tokenizer = tokenizer
+        self.ends = ends  # the ids that end an answer
+        self.points = Points(language_model)
+        self.lock = threading.RLock()
+
+    def anatomy(self):
+        from openqwen import anatomy
+
+        return anatomy.read(self.folder)
+
+    def check(self, off):
+        """The addresses in their normal form; AddressError names one that is wrong. Ranges stay ranges."""
+        return Switches(off, self.points).texts
+
+    def listeners(self, off):
+        """The switches as pairs for `points.listening(*pairs)`."""
+        return Switches(off, self.points).pairs
+
+    def run(self, messages, off, settings, emit, stop):
+        from openqwen import run
+
+        run.run(self, messages, off, settings, emit, stop)
+
+    def compare(self, messages, off, settings, emit, stop):
+        """The normal and the changed model answer at once, word by word in turn."""
+        from openqwen import run
+
+        run.compare(self, messages, off, settings, emit, stop)
+
+    def look(self, tokens, position, off):
+        from openqwen import lens
+
+        with self.lock:
+            return lens.look(self, tokens, position, off)
+
+    def find(self, kind, **rest):
+        from openqwen import neurons
+
+        with self.lock:
+            return neurons.find(self, kind, **rest)
+
+    def neuron(self, address):
+        from openqwen import neurons
+
+        with self.lock:
+            return neurons.describe(self, address)
+
+
+def load(folder):
+    """Load the model in `folder` onto MLX's default device."""
+    from mlx_vlm.utils import load_model
+    from transformers import AutoTokenizer
+
+    folder = Path(folder).expanduser()
+    config = _config(folder)
+    try:
+        with _mlx_lm_layout():
+            whole = load_model(folder, lazy=True)
+        tokenizer = AutoTokenizer.from_pretrained(folder, local_files_only=True, trust_remote_code=False)
+    except (OSError, ValueError, KeyError, TypeError, RuntimeError) as error:
+        raise LoadError(f"{folder.name} could not be loaded: {str(error).strip().split(chr(10))[0]}") from error
+    if not tokenizer.chat_template:
+        raise LoadError(f"{folder.name} has no chat template, so it cannot hold a conversation.")
+    model = whole.language_model
+    if mx.default_device() == mx.gpu:  # as mlx-vlm does while it answers: the weights stay where the GPU reaches them
+        mx.set_wired_limit(mx.device_info()["max_recommended_working_set_size"])
+    mx.eval(model.parameters())  # the picture part was never read from the disk and goes away with `whole`
+    return Lab(folder, model, tokenizer, _ends(folder, config, tokenizer))
+
+
+def _config(folder):
+    try:
+        config = json.loads((folder / "config.json").read_text())
+    except (OSError, ValueError) as error:
+        raise LoadError(f"{folder.name} is not a model folder: it has no readable config.json.") from error
+    kind = config.get("model_type")
+    if kind not in TYPES:
+        raise LoadError(f"openqwen cannot open a model of the type {kind}. It knows {', '.join(TYPES)}.")
+    if not any(folder.glob("*.safetensors")):
+        raise LoadError(f"{folder.name} has a config.json but no weights (*.safetensors).")
+    index = folder / "model.safetensors.index.json"
+    if index.exists() and not (config.get("text_config") or {}).get("ple_storage"):
+        names = json.loads(index.read_text()).get("weight_map", {})
+        if any(name.startswith("model.layers.") and ".ngram_embedding." in name for name in names):
+            raise LoadError(
+                f"{folder.name} keeps its n-gram tables inside the weight files. openqwen reads them from the disk while "
+                "the model runs and needs a ple-store.json that says where they are."
+            )
+    return config
+
+
+def _ends(folder, config, tokenizer):
+    ends = {tokenizer.eos_token_id}
+    sources = [config, config.get("text_config") or {}]
+    generation = folder / "generation_config.json"
+    if generation.exists():
+        sources.append(json.loads(generation.read_text()))
+    for source in sources:
+        ids = source.get("eos_token_id")
+        ends.update(ids if isinstance(ids, list) else [ids])
+    return ends - {None}
+
+
+@contextmanager
+def _mlx_lm_layout():
+    """While the block runs, mlx-vlm's Qwen4 also loads weights that mlx-lm wrote.
+
+    mlx-lm names the tensors otherwise, stores the zero-centred norms plus one, leaves out three tables of numbers that the model
+    computes itself, and keeps `block_inject_weight` as the last rows of `input_mix_weight_down`. Weights in mlx-vlm's own
+    layout go through untouched.
+    """
+    from mlx_vlm.models.qwen4_exp import ple_storage
+    from mlx_vlm.models.qwen4_exp.qwen4_exp import Model
+
+    ple_storage._QUANTIZATION_LAYOUTS.setdefault((4, 64, "affine"), ple_storage._AFFINE_TENSORS)
+    library = Model.sanitize
+
+    def sanitize(model, weights):
+        if not any(name.startswith("model.layers.") for name in weights):
+            return library(model, weights)
+        return _center_norms(model, library(model, _rename(model, weights)))
+
+    def aliases(model, path):
+        if not path.endswith(".block_inject_weight"):
+            return ()
+        fused = path.removesuffix("block_inject_weight") + "input_mix_weight_down"
+        return (fused, fused.removeprefix("language_model."))
+
+    Model.sanitize, Model.quantization_path_aliases = sanitize, aliases
+    try:
+        yield
+    finally:
+        Model.sanitize = library
+        del Model.quantization_path_aliases
+
+
+def _rename(model, weights):
+    weights = {
+        "model.language_model." + name[len("model.") :] if name.startswith("model.") else name: value
+        for name, value in weights.items()
+    }
+    text = model.config.text_config
+    for i, layer in enumerate(model.language_model.model.layers):
+        prefix = f"model.language_model.layers.{i}."
+        if "ple" in layer:
+            for name in BUFFERS:
+                weights.setdefault(f"{prefix}ple.ple_embedding.{name}", layer.ple.ple_embedding[name])
+        for mixer in ("attn_hyper_connection", "mlp_hyper_connection"):
+            if f"{prefix}{mixer}.block_inject_weight.weight" in weights:
+                continue
+            for part in ("weight", "scales", "biases"):
+                rows = weights.get(f"{prefix}{mixer}.input_mix_weight_down.{part}")
+                if rows is None:
+                    continue
+                if rows.shape[0] != text.hc_lowrank + text.hc_count:
+                    raise ValueError(
+                        f"{prefix}{mixer} has {rows.shape[0]} rows, expected {text.hc_lowrank + text.hc_count}"
+                    )
+                weights[f"{prefix}{mixer}.input_mix_weight_down.{part}"] = rows[: text.hc_lowrank]
+                weights[f"{prefix}{mixer}.block_inject_weight.{part}"] = rows[text.hc_lowrank :]
+    return weights
+
+
+def _center_norms(model, weights):
+    from mlx_vlm.models.qwen4_exp.language import Qwen4ExpRMSNorm
+
+    for path, module in model.language_model.named_modules():
+        name = f"language_model.{path}.weight"
+        if isinstance(module, Qwen4ExpRMSNorm) and name in weights:
+            stored = weights[name]
+            weights[name] = (stored.astype(mx.float32) - 1.0).astype(stored.dtype)
+    return weights
