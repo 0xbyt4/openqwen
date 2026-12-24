@@ -3,6 +3,7 @@
 import tempfile
 import threading
 import unittest
+from unittest import mock
 
 import mlx.core as mx
 import numpy as np
@@ -116,6 +117,24 @@ class TalkTest(unittest.TestCase):
         again = self.ask(off=["L1"])
         self.same(again, self.fresh(off=["L1"]))
         self.assertTrue(all(end["again"] for end in self.ends(again).values()))
+
+    def test_the_layers_below_a_change_do_not_run(self):
+        self.ask()
+        layers = self.lab.language_model.model.layers
+        kind, ran = type(layers[0].mlp), []
+        plain = kind.__call__
+
+        def count(mlp, x):
+            ran.append((next(n for n, layer in enumerate(layers, 1) if layer.mlp is mlp), x.shape[1]))
+            return plain(mlp, x)
+
+        with mock.patch.object(kind, "__call__", count):
+            answer = Answer(self.lab, TALK, ["L5.attn"], {"max_tokens": 1})
+            end = list(answer.events(None))[-1]
+        last = len(answer.words.ids) - answer.words.cuts[-2]
+        tokens = {n: sum(t for layer, t in ran if layer == n) for n in range(1, 6)}
+        self.assertEqual(tokens, {1: last, 2: last, 3: last, 4: last, 5: end["read"]})
+        self.assertGreater(end["read"], 5 * last)
 
     def test_an_edited_question_and_an_edited_answer(self):
         off = ["L2.S"]

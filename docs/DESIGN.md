@@ -136,7 +136,7 @@ with a time says `keeps = False` (nothing of its own is kept) and `starts` (up t
 
 **The layers below a change.** A model that is changed from layer 20 on does the same as the normal one in layers 1 to 19. So the normal model leaves
 what entered four of its layers, and the changed one starts at the nearest of them below its first change. This needs no second way
-through the model: the value is put in at `L17.in`, nobody asks for the layers below, and MLX does not compute what nobody asks for.
+through the model: the value is put in at the point `L17.in`, and the taps of the layers below hand their input on without computing.
 
 **Answers.** The normal answer to the same words with the same luck is told again, not computed. For the comparison only the last
 step of the model runs, from the kept state before it. A whole job that is asked for once more is told again too. The `end` event says what was done:
