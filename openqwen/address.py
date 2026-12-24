@@ -19,6 +19,8 @@ import math
 import re
 from dataclasses import dataclass, replace
 
+import numpy as np
+
 RANGE = r"\d+(?:-\d+)?"
 NUMBER = r"-?(?:\d+(?:\.\d*)?|\.\d+)"
 ENDING = re.compile(rf"^(?P<where>[^*=]+?)(?:\*(?P<times>{NUMBER})|=(?P<hold>{NUMBER}))?$")
@@ -80,8 +82,13 @@ class Address:
 
     def __str__(self):
         if self.hold is not None:
-            return f"{self.where}={self.hold:g}"
-        return self.where if self.times == 0 else f"{self.where}*{self.times:g}"
+            return f"{self.where}={_plain(self.hold)}"
+        return self.where if self.times == 0 else f"{self.where}*{_plain(self.times)}"
+
+
+def _plain(number):
+    """All its digits and no exponent, so that the text says the same number when it is read again."""
+    return np.format_float_positional(number, trim="-")
 
 
 def _say(numbers):
