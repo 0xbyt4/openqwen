@@ -116,7 +116,8 @@ as above, without the `@`) it pushes only then.
 ## The one place where the inside is touched: points
 
 `openqwen/points.py`. The forward pass is mlx-vlm's own. While somebody listens at a named point, the modules at that point (and no
-others) are tapped: they ask `at(name, value, **about)`. Afterwards they are set back. With nobody listening not a line of ours runs.
+others) are tapped: they ask `at(name, value, **about)`. Afterwards they are set back. With nobody listening not a line of ours runs,
+but for one repair: `openqwen/guard.py` keeps the library's mask for Qwen4's sparse attention inside its own memory in a text of two tokens.
 A listener reads the value or returns another one. Switches are listeners that return zero (or
 the input, for a norm or a layer); everything that looks is a listener that reads. No second way into the model.
 

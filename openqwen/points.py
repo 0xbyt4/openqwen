@@ -47,6 +47,8 @@ from mlx_vlm.models.qwen4_exp.language import (
 )
 from mlx_vlm.models.switch_layers import _gather_sort, _scatter_unsort
 
+from openqwen.guard import guard
+
 NORMS = (nn.RMSNorm, nn.LayerNorm, Qwen4ExpRMSNorm, Qwen3_5RMSNormGated, Qwen4ExpRMSNormGated)
 GATED_NORMS = (Qwen3_5RMSNormGated, Qwen4ExpRMSNormGated)
 
@@ -300,6 +302,7 @@ class Points:
     """
 
     def __init__(self, language_model):
+        guard(language_model)
         self.model = language_model
         self.names = []  # every point, in the order of the forward pass as far as one line can say it
         self.parts = {}  # layer number -> how many heads, neurons (of one expert, if there are experts), experts, shared; ple
