@@ -12,6 +12,7 @@ from openqwen.switches import Switches
 from openqwen.talk import Talk
 from openqwen.when import Clock
 
+FREED = 1 << 30  # bytes of freed memory that MLX may hold back for its next step. Without a limit it holds back many gigabytes
 TYPES = ("qwen3_5", "qwen3_5_moe", "qwen4_exp", "qwen4_moe")
 BUFFERS = ("layer_multipliers", "ngram_heads_offsets", "ngram_heads_vocab_sizes")
 
@@ -94,6 +95,7 @@ def load(folder):
     if not tokenizer.chat_template:
         raise LoadError(f"{folder.name} has no chat template, so it cannot hold a conversation.")
     model = whole.language_model
+    mx.set_cache_limit(FREED)
     if mx.default_device() == mx.gpu:  # as mlx-vlm does while it answers: the weights stay where the GPU reaches them
         mx.set_wired_limit(mx.device_info()["max_recommended_working_set_size"])
     mx.eval(model.parameters())  # the picture part was never read from the disk and goes away with `whole`
