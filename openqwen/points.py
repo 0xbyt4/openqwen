@@ -18,6 +18,7 @@ Values, for B rows of T tokens:
     L12.mlp.out            (B, T, hidden)               gates, the same
     L12.ple.out            (B, T, streams * hidden)
     L12.route              (B, T, experts)              the scores before softmax
+    L12.chosen             (B, T, chosen)               the numbers of the experts that the router calls; for reading only
     L12.experts            (B, T, chosen, neurons)      experts = their numbers, scores = their weights, both (B, T, chosen)
     L12.shared             (B, T, neurons)              scale = (B, T, 1), the factor on the shared expert's output
     L12.neurons            (B, T, neurons)
@@ -134,6 +135,14 @@ class RouteTap(Tap):
         scores = self.at("route", inner(x))
         self.seen["route"] = scores
         return scores
+
+
+class ChosenTap(Tap):
+    """Who is called, and nothing else: the library computes the experts, so listening here costs next to nothing."""
+
+    def around(self, inner, x, chosen):
+        self.at("chosen", chosen)
+        return inner(x, chosen)
 
 
 class ExpertsTap(Tap):
@@ -335,6 +344,7 @@ class Points:
             route = (mlp.gate, partial(RouteTap, self, n))
             self._add(f"L{n}.route", route)
             self._add(f"L{n}.experts", (mlp.switch_mlp, partial(ExpertsTap, self, n, mlp)), route)
+            self._add(f"L{n}.chosen", (mlp.switch_mlp, partial(ChosenTap, self, n)))  # outside of the tap above, which does not call the library
             shared = partial(NeuronsTap, self, n, mlp, True)
             sizes = {
                 "neurons": down_width(mlp.switch_mlp),
