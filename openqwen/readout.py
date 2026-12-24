@@ -44,8 +44,8 @@ class Readout:
         if "scales" in head:
             rows = mx.dequantize(
                 head["weight"][ids],
-                head["scales"][ids],
-                head["biases"][ids] if head.get("biases") is not None else None,
+                head["scales"][ids].astype(mx.float32),
+                head["biases"][ids].astype(mx.float32) if head.get("biases") is not None else None,
                 group_size=head.group_size,
                 bits=head.bits,
                 mode=getattr(head, "mode", "affine"),

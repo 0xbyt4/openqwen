@@ -80,12 +80,12 @@ def columns(inside, group):
     biases = down.get("biases")
     return mx.dequantize(
         pick(down["weight"]),
-        pick(down["scales"]),
-        None if biases is None else pick(biases),
+        pick(down["scales"]).astype(mx.float32),  # in the 16 bits of the file the product would be rounded once more
+        None if biases is None else pick(biases).astype(mx.float32),
         group_size=down.group_size,
         bits=down.bits,
         mode=getattr(down, "mode", "affine"),
-    ).astype(mx.float32)
+    )
 
 
 def lengths(inside, group):

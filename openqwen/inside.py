@@ -41,11 +41,13 @@ class Inside:
         places = model._position_ids, model._rope_deltas  # the model remembers these from a talk; a look must not disturb it
         model._position_ids = model._rope_deltas = None
         try:
-            with self.points.listening(*self.changes(off), *listeners):
+            end = []  # the hidden state in the form that the output layer reads, one stream in every model
+            keep = ("final", lambda name, value, about: end.append(value))
+            with self.points.listening(*self.changes(off), *listeners, keep):
                 row = mx.array([[int(t) for t in tokens]])
                 start = model.model.embed_tokens(row).astype(mx.float32) if fine else None
-                out = model(row, inputs_embeds=start, return_hidden=not logits, skip_logits=not logits)
-                return (out.logits if logits else out.hidden_states[-1])[0]
+                out = model(row, inputs_embeds=start, skip_logits=not logits)
+                return (out.logits if logits else end[0])[0]
         finally:
             model._position_ids, model._rope_deltas = places
 

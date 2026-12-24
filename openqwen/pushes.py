@@ -95,7 +95,9 @@ def along(inside, target):
             some = [g for g in groups if g.kind == kind]
             down = down_of(inside, some[0])
             if "scales" in down:
-                weights = [down["weight"], down["scales"], down.get("biases")]
+                weights = [down["weight"], down["scales"].astype(mx.float32), down.get("biases")]
+                if weights[2] is not None:
+                    weights[2] = weights[2].astype(mx.float32)
                 if kind == "E":
                     row_here = mx.broadcast_to(row[None], (len(some), *row.shape))
                 else:
