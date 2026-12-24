@@ -4,8 +4,8 @@ import { parse } from "./address.js";
 import { $, call, fill, h } from "./dom.js";
 
 const KINDS = {
-  text: { name: "fire on a text", hint: "The neurons with the highest values while the model reads this text.", first: "A text, for example: The cat sat on the mat." },
-  difference: { name: "tell two texts apart", hint: "The neurons whose values differ most between the two texts.", first: "One text", second: "Another text" },
+  text: { name: "fire on a text", hint: "The neurons that this text wakes more than ordinary text does, the ones with the most extra first.", first: "A text, for example: The cat sat on the mat." },
+  difference: { name: "tell two texts apart", hint: "The neurons that are stronger on one of the two texts, on average over its words.", first: "One text", second: "Another text" },
   words: { name: "push towards words", hint: "The neurons whose output points most towards these words.", first: "Words, with commas: Paris, France" },
 };
 
