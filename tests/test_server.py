@@ -215,7 +215,9 @@ class Folders(WithServer):
         (folder / "config.json").write_text('{"model_type": "qwen3_5"}')
         table = {"model.a": {"dtype": "U8", "shape": [size], "data_offsets": [0, size]}, "vision_tower.b": {"dtype": "U8", "shape": [9], "data_offsets": [size, size + 9]}}  # fmt: skip
         head = json.dumps(table).encode()
-        (folder / "model.safetensors").write_bytes(len(head).to_bytes(8, "little") + head)
+        with (folder / "model.safetensors").open("wb") as file:
+            file.write(len(head).to_bytes(8, "little") + head)
+            file.truncate(8 + len(head) + size + 9)  # a file with a hole: it takes no room on the disk
 
     def test_only_folders_under_a_root_can_be_loaded(self) -> None:
         self.make(self.root / "models" / "inside")
@@ -232,6 +234,7 @@ class Folders(WithServer):
         with (
             mock.patch.object(memory, "available", return_value=int(8e9)),
             mock.patch.object(memory, "biggest", return_value=[("otherprogram", int(28e9))]),
+            mock.patch.object(memory, "total", return_value=int(48e9)),
         ):
             row = self.web.call("GET", "/api/models")[1]["models"][0]
             status, answer = self.web.call("POST", "/api/load", {"folder": row["folder"]})
@@ -241,6 +244,20 @@ class Folders(WithServer):
             self.assertIn("8.0 GB can be had", text)
             self.assertIn("otherprogram holds the most: 28 GB", text)
         self.assertIsNone(self.app.model.process)
+
+    def test_a_model_larger_than_the_mac_does_not_ask_to_close_programs(self) -> None:
+        with mock.patch.object(memory, "total", return_value=int(16e9)):
+            text = memory.refusal(int(24e9), int(8e9), [("otherprogram", int(5e9))])
+        self.assertIn("this Mac has 16 GB", text)
+        self.assertNotIn("otherprogram", text)
+
+    def test_a_folder_with_a_gguf_file_says_why_it_cannot_be_opened(self) -> None:
+        folder = self.root / "models" / "other-form"
+        folder.mkdir(parents=True)
+        (folder / "model.gguf").write_bytes(b"GGUF")
+        row = self.web.call("GET", "/api/models")[1]["models"][0]
+        self.assertEqual((row["name"], row["opens"]), ("other-form", False))
+        self.assertIn("GGUF", row["problem"])
 
     def test_a_type_that_the_core_does_not_know_is_refused(self) -> None:
         self.make(self.root / "models" / "other")
