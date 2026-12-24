@@ -9,6 +9,7 @@ import mlx.core as mx
 
 from openqwen import places, tables
 from openqwen.points import Points
+from openqwen.push import Changed, pushes
 from openqwen.switches import Switches
 
 TYPES = ("qwen3_5", "qwen3_5_moe", "qwen4_exp", "qwen4_moe")
@@ -40,8 +41,9 @@ class Lab:
         return Switches(off, self.points).texts
 
     def listeners(self, off):
-        """The switches as pairs for `points.listening(*pairs)`."""
-        return Switches(off, self.points).pairs
+        """The switches, or a `Changed` with pushes too, as pairs for `points.listening(*pairs)`."""
+        off, push = off if isinstance(off, Changed) else (off, [])
+        return Switches(off, self.points).pairs + pushes(self, push)
 
     def run(self, messages, off, settings, emit, stop):
         from openqwen import run
@@ -54,17 +56,17 @@ class Lab:
 
         run.compare(self, messages, off, settings, emit, stop)
 
-    def look(self, tokens, position, off):
+    def look(self, tokens, position, off, push=()):
         from openqwen import lens
 
         with self.lock:
-            return lens.look(self, tokens, position, off)
+            return lens.look(self, tokens, position, Changed(off, list(push)))
 
-    def find(self, kind, **rest):
+    def find(self, kind, off=(), push=(), **rest):
         from openqwen import neurons
 
         with self.lock:
-            return neurons.find(self, kind, **rest)
+            return neurons.find(self, kind, off=Changed(off, list(push)), **rest)
 
     def neuron(self, address):
         from openqwen import neurons

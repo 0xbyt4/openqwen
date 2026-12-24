@@ -88,6 +88,9 @@ def describe(folder: Path) -> Folder:
         return Folder(folder, places.name(folder), "unknown", 0, 0, f"Its files cannot be read: {error}")
 
 
+ENDED = "The process that held the model ended. The memory may have run out."
+
+
 @dataclass
 class Model:
     """The process with the model, seen from the server. One job at a time."""
@@ -124,7 +127,7 @@ class Model:
                     if pipe is self.pipe and self.state == "loading":
                         self.tree = reply["tree"]
                 reply = pipe.recv()
-        except (EOFError, OSError):
+        except (EOFError, OSError, TypeError):
             reply = {"error": "The process that loads the model ended before it was done. The memory may have run out."}
         with self.lock:
             if pipe is not self.pipe or self.state != "loading":
@@ -138,35 +141,51 @@ class Model:
     def unload(self) -> None:
         """End the process. Its memory goes back at once, whatever it was doing."""
         with self.lock:
-            process, self.process = self.process, None
-            self.state, self.folder, self.tree, self.message = "empty", None, None, ""
-            if process is None:
-                return
-            process.terminate()
-            process.join(5)
-            if process.is_alive():
-                process.kill()
+            process = self.process
+            if process is not None:
+                process.terminate()
                 process.join(5)
-            self.pipe.close()
+                if process.is_alive():
+                    process.kill()
+                    process.join(5)
+                if process.is_alive():  # it is not forgotten: another model beside it could fill the memory of the machine
+                    raise Refused("The process that holds the model does not end yet. Its memory is still taken. Try again soon.")
+                self.pipe.close()
+            self.process = None
+            self.state, self.folder, self.tree, self.message = "empty", None, None, ""
 
     def stop(self) -> None:
         with self.lock:
             if self.state == "running":
                 self.pipe.send({"op": "stop"})
 
+    def notice(self) -> None:
+        """A process that ended while nobody asked it anything holds no model any more."""
+        with self.lock:
+            if self.state == "ready" and self.process is not None and not self.process.is_alive():
+                self.unload()
+                self.message = ENDED
+
     def ask(self, job: dict) -> Iterator[dict | None]:
         """Send one job and give its messages as they come; None about once a second while there is nothing to tell."""
         with self.lock:
-            # The page asks what a neuron does by itself, while the person looks around. Their question must not be refused for it.
-            self.lock.wait_for(lambda: self.state != "running" or self.job not in ("neuron", "look"), timeout=60)
+            # A question must not be refused for what is over soon: a look, a search, an answer that nobody listens to any more.
+            self.lock.wait_for(lambda: self.state != "running" or self.job in ("run", ""), timeout=60)
+            self.notice()
             if self.state == "loading":
                 raise Refused("The model is still loading.")
             if self.state == "running":
                 raise Refused("The model is still at work. Stop it first.")
             if self.state == "empty":
-                raise Refused("No model is loaded.")
-            self.state, self.job, pipe = "running", job["op"], self.pipe
-            pipe.send(job)
+                raise Refused(self.message or "No model is loaded.")
+            pipe = self.pipe
+            try:
+                pipe.send(job)
+            except OSError:
+                self.unload()
+                self.message = ENDED
+                raise Refused(ENDED) from None
+            self.state, self.job = "running", job["op"]
         messages = self._messages(pipe)
         next(messages)  # from here on, closing it frees the model, even when nobody ever reads a message
         return messages
@@ -182,15 +201,18 @@ class Model:
                 message = pipe.recv()
                 over = bool(message.get("done"))
                 yield message
-        except (EOFError, OSError):
+        except (EOFError, OSError, TypeError):  # TypeError: the pipe was closed by an unload while it was read
             over = True
             with self.lock:
                 if pipe is self.pipe and self.process is not None:
                     self.unload()
-                    self.message = "The process that held the model ended. The memory may have run out."
+                    self.message = ENDED
             yield {"done": True, "error": self.message or "The model was unloaded."}
         finally:
             if not over:  # nobody listens any more: stop, and read what is still on its way
+                with self.lock:
+                    if pipe is self.pipe:
+                        self.job = "left"
                 threading.Thread(target=self._drain, args=(pipe,), daemon=True).start()
             else:
                 self._free(pipe)
@@ -233,8 +255,14 @@ class App:
             return [Folder(Path(m["folder"]), m["name"], m["type"], 0, 0) for m in fake.MODELS]
         return scan(self.roots)
 
+    def held(self) -> int:
+        """What the loaded model gives back when another one takes its place."""
+        now = self.model.folder
+        return max(0, now.need - int(memory.WORK)) if now else 0
+
     def models(self) -> dict:
-        free = memory.available()
+        available = memory.available()
+        free = available + self.held()
         found, holders = self.folders(), None
         rows = []
         for f in found:
@@ -253,10 +281,11 @@ class App:
                     "problem": problem,
                 }
             )
-        return {"models": rows, "available": free, "roots": [str(r) for r in self.roots], "stand_in": self.stand_in}
+        return {"models": rows, "available": available, "roots": [str(r) for r in self.roots], "stand_in": self.stand_in}
 
     def state(self) -> dict:
         model = self.model
+        model.notice()
         with model.lock:
             folder = model.folder
             return {
@@ -273,15 +302,19 @@ class App:
             raise Refused("That folder is not one of the models under the configured folders.", 403)
         if folder.problem:
             raise Refused(folder.problem)
+        with self.model.lock:  # two pages that load at the same moment: the second one finds the first one loading
+            self.replace(folder)
+        return self.state()
+
+    def replace(self, folder: Folder) -> None:
         if self.model.state in ("loading", "running"):
             raise Refused("The model is busy. Stop it first.")
-        if self.model.process is not None:
-            self.model.unload()  # its memory counts as free for the next one
-        free = memory.available()
-        if folder.need > free:
-            raise Refused(memory.refusal(folder.need, free, memory.biggest()) or "It does not fit in the free memory.")
+        for held in (self.held(), 0):  # first with the loaded model still there: it must not go for one that cannot come
+            free = memory.available() + held
+            if folder.need > free:
+                raise Refused(memory.refusal(folder.need, free, memory.biggest()) or "It does not fit in the free memory.")
+            self.model.unload()
         self.model.load(folder)
-        return self.state()
 
 
 def text_of(body: dict, key: str, limit: int = 100_000) -> str:
@@ -347,12 +380,13 @@ def look_job(body: dict) -> dict:
         raise Refused("'tokens' must be a list of token numbers.", 400)
     if type(position) is not int or not 0 < position < len(tokens):
         raise Refused("'position' must be a place after the first token.", 400)
-    return {"op": "look", "tokens": tokens, "position": position, "off": addresses(body)}
+    return {"op": "look", "tokens": tokens, "position": position, "off": addresses(body), "push": pushes(body.get("push", []))}
 
 
 def find_job(body: dict) -> dict:
     kind = body.get("kind")
-    about: dict = {"off": addresses(body), "limit": int(number(body.get("limit"), 1, 500, 60))}
+    limit = int(number(body.get("limit"), 1, 500, 60))
+    about: dict = {"off": addresses(body), "push": pushes(body.get("push", [])), "limit": limit}
     if kind == "text":
         about["text"] = text_of(body, "text")
     elif kind == "difference":
@@ -435,6 +469,13 @@ class Handler(BaseHTTPRequestHandler):
             raise Refused("The body must be a JSON object.", 400)
         return body
 
+    def asked(self) -> dict:
+        """The fields of a question to the model. A page names the model that it shows: another page may have opened a different one."""
+        body, now = self.fields(), self.app.model.folder
+        if now and body.get("folder", str(now.path)) != str(now.path):
+            raise Refused(f"{now.name} is open now: another page opened it. Ask again.")
+        return body
+
     def head(self, status: int, kind: str, length: int | None) -> None:
         self.started = True
         self.send_response(status)
@@ -502,11 +543,11 @@ class Handler(BaseHTTPRequestHandler):
                 app.model.stop()
                 self.reply(app.state())
             case ["api", "run"]:
-                self.stream(run_job(self.fields()))
+                self.stream(run_job(self.asked()))
             case ["api", "look"]:
-                self.reply(app.model.answer(look_job(self.fields())))
+                self.reply(app.model.answer(look_job(self.asked())))
             case ["api", "find"]:
-                self.reply(app.model.answer(find_job(self.fields())))
+                self.reply(app.model.answer(find_job(self.asked())))
             case _:
                 raise Refused("No such call.", 404)
 
@@ -554,6 +595,7 @@ def event_line(event: dict) -> str:
 class Server(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
+    request_queue_size = 64  # the standard 5 turns away a page and its files when they come at once
 
     def handle_error(self, request: object, client_address: object) -> None:
         """A browser that goes away in the middle is no fault. Anything else is shown."""

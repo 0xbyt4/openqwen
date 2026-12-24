@@ -234,7 +234,7 @@ class Lab:
             count += 1
         yield {"event": "end", "reason": reason, "seconds": time.monotonic() - began, "tokens": count}
 
-    def look(self, tokens: list[int], position: int, off: list[str]) -> dict:
+    def look(self, tokens: list[int], position: int, off: list[str], push: list[dict]) -> dict:
         self.check(off)
         count, rows = len(self.tree["layers"]), []
         said = NAMES.get(tokens[position], "?")
@@ -250,7 +250,7 @@ class Lab:
             )
         return {"token": said, "layers": rows}
 
-    def find(self, kind: str, off: list[str], limit: int, **about: object) -> dict:
+    def find(self, kind: str, off: list[str], push: list[dict], limit: int, **about: object) -> dict:
         self.check(off)
         chance = random.Random(repr((kind, sorted(about.items()))))
         text = " ".join(about["words"]) if kind == "words" else str(about["text"])

@@ -85,8 +85,8 @@ lab.anatomy()                              # the tree below
 lab.check(off)                             # the addresses in their normal form, ranges kept; AddressError names a bad one
 lab.run(messages, off, settings, emit, stop)   # one answer; emit gets the events below; stop is a threading.Event
 lab.compare(messages, off, settings, emit, stop)   # the normal and the changed model, one word each in turn
-lab.look(tokens, position, off)            # what each layer would have said at that place
-lab.find(kind, ...)                        # neurons: kind "text", "difference", "words"
+lab.look(tokens, position, off, push)      # what each layer would have said at that place, in the changed model
+lab.find(kind, off=, push=, ...)           # neurons: kind "text", "difference", "words"
 lab.neuron(address)                        # what is known of one neuron: the words that it pushes up and down
 ```
 
@@ -153,8 +153,9 @@ at most 0.2 GB if every one of Qwen4's 5,263,360 neurons ran. A text is read up 
 **Does it matter?** `weigh` switches the neuron off and measures how far the chances of the next words move (Kullback-Leibler, mean over
 the places). It does the same with up to eight neurons drawn from those of the same layer that were about as strong on the same
 text. This runs in float32: in 16 bits the rounding alone moves the chances by about 0.0003, more than most neurons do. On the
-small model a neuron drawn from all moved them by 0.000007 (median) and a found one by 0.0025, but the found one beat only 35 of 52
-neurons of its own strength. So a find is strong and special to the text; it is often not more important than another strong one.
+small model 24 found neurons moved them by 0.002 (median), 24 drawn by lot from all that ran by 0.000006. Against neurons of
+their own strength the found ones moved more in 84 of 135 pairs, the ones drawn by lot in 108 of 192. That is 62% and 56%, too close
+to tell apart. So a find is strong and special to its text, and strength is what counts: another neuron as strong does about as much.
 
 ## HTTP
 

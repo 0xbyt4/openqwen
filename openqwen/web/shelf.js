@@ -3,14 +3,14 @@
 import { picture, shapeOf, smallMap } from "./card.js";
 import { $, call, fill, h, toast } from "./dom.js";
 import { beats, DARES, SEEN } from "./play.js";
-import { nameFor, textOf } from "./talk.js";
+import { cut, nameFor, textOf } from "./talk.js";
 import { what } from "./turn.js";
 
 const at = (kind, name) => `/api/${kind}/${encodeURIComponent(name)}`;
 const day = (item) => new Date(item.saved * 1000).toLocaleDateString("en", { day: "numeric", month: "short", year: "numeric" });
 
 export class Shelf {
-  /** hooks: pull(off, words), open(chat), ask(question), tree(), model() */
+  /** hooks: pull(off, words, push), open(chat), replay(kept, words), before(turn), tree(), model() */
   constructor(hooks) {
     this.hooks = hooks;
     this.box = $("shelf-box");
@@ -19,8 +19,10 @@ export class Shelf {
 
   async free(kind, wanted) {
     const names = new Set((await call("GET", `/api/${kind}`)).items.map((i) => i.name));
-    let name = wanted.slice(0, 100), n = 2;
-    while (names.has(name)) name = `${wanted.slice(0, 100)} ${n++}`;
+    let base = cut(wanted, 100), n = 2;
+    if (/^\.\.?$/.test(base)) base = `“${base}”`; // an address that ends in one or two dots leads somewhere else
+    let name = base;
+    while (names.has(name)) name = `${base} ${n++}`;
     return name;
   }
 
@@ -29,7 +31,7 @@ export class Shelf {
       const name = await this.free("oddities", nameFor(turn));
       const value = {
         question: turn.question, normal: turn.normal && turn.changed ? textOf(turn.normal) : "", changed: textOf(turn.changed ?? turn.normal),
-        off: turn.off, push: turn.push ?? [], settings: turn.settings, model: this.hooks.model(), shape: shapeOf(this.hooks.tree()),
+        off: turn.off, push: turn.push ?? [], settings: turn.settings, before: this.hooks.before(turn), model: turn.model ?? this.hooks.model(), shape: shapeOf(this.hooks.tree()),
       };
       await call("PUT", at("oddities", name), value);
       toast(`Kept as “${name}”.`, { name: "Show and name it", do: () => this.open("oddities", name) });
@@ -102,7 +104,7 @@ export class Shelf {
         h("div.card-answers", null, v.normal ? h("p", null, h("b", null, "Normal"), v.normal) : null, h("p.changed", null, h("b", null, what(v) ? "Changed" : "Said"), v.changed || "(nothing)")),
         h("p.faint", null, `${v.model}, ${day(item)}`),
         h("div.turn-buttons", null,
-          h("button.quiet.small", { type: "button", onclick: use(() => { this.hooks.pull(v.off, `“${item.name}” is set up again.`, v.push); this.hooks.ask(v.question); }) }, "Try it again"),
+          h("button.quiet.small", { type: "button", onclick: use(() => this.hooks.replay(v, `“${item.name}” is set up again.`)) }, "Try it again"),
           h("button.quiet.small", { type: "button", onclick: () => this.#save(item) }, "Save as a picture"),
           this.#forget("oddities", item, () => el))));
     return el;
@@ -146,7 +148,7 @@ export class Shelf {
     const tree = this.hooks.tree(), seen = tree ? SEEN.filter((s) => s.fits(tree)) : [];
     return [seen.length ? h("section", null, h("h3", null, "Seen once"), h("p.empty", null, `${seen[0].by[0].toUpperCase()}${seen[0].by.slice(1)} said these, one time, at temperature 0. No promise that it does so again.`),
       h("div.seen", null, seen.map((s) => h("article", null, h("p.line-title", null, s.title), h("p", null, `“${s.said}”`), s.normal ? h("p.faint", null, `Unchanged it said: “${s.normal}”`) : null, h("p.mono", null, what(s)),
-        h("div.turn-buttons", null, h("button.quiet.small", { type: "button", onclick: () => { this.box.close(); this.hooks.seen(s); } }, "Try it")))))) : null,
+        h("div.turn-buttons", null, h("button.quiet.small", { type: "button", onclick: () => { this.box.close(); this.hooks.replay({ question: s.ask, off: s.off, push: s.push, settings: { temperature: 0, seed: 0, thinking: false } }, "It is set up."); } }, "Try it")))))) : null,
       h("h3", null, "Dares"), h("p.empty", null, "A dare checks itself: ask with something out and Side by side on. The best score for each model is kept."),
       h("div.lines", null, DARES.map((d) => {
         const best = model && records.get(`${d.id} ${model}`.slice(0, 120));
