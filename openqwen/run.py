@@ -4,12 +4,13 @@ import time
 
 import mlx.core as mx
 
+from openqwen.calls import Watch
 from openqwen.push import pushes
 from openqwen.switches import Switches
 
 BLOCK = 512  # tokens of the prompt between two looks at `stop`
 LIKELIEST = 5
-DEFAULTS = {"max_tokens": 512, "temperature": 0.0, "seed": 0, "thinking": False, "push": []}
+DEFAULTS = {"max_tokens": 512, "temperature": 0.0, "seed": 0, "thinking": False, "push": [], "calls": False}
 
 
 class RunError(ValueError):
@@ -69,6 +70,8 @@ class Answer:
         self.settings = _settings(settings)
         self.prompt = _prompt(lab, messages, self.settings["thinking"])
         self.pairs = Switches(off, lab.points).pairs + pushes(lab, self.settings["push"])
+        self.watch = Watch(lab.points)
+        self.pairs += self.watch.pairs if self.settings["calls"] else []
         self.cache = lab.language_model.make_cache()
         self.places = (None, None)  # what the library's model remembers between two calls: it belongs to one answer
         self.place = -1  # the number of the newest word
@@ -117,6 +120,7 @@ class Answer:
                 "thinking": thinking,
                 "p": self.chance(token),
                 "top": likeliest,
+                **self.watch.take(),  # who was called for the word before this one, the newest that was read
             }
             count, ids = count + 1, [token]
         yield {
@@ -207,6 +211,7 @@ def _settings(given):
         raise RunError("temperature is a number from 0 to 10.")
     if type(seed) is not int or not 0 <= seed < 2**63:
         raise RunError("seed is a whole number from 0 on.")
-    if type(settings["thinking"]) is not bool:
-        raise RunError("thinking is true or false.")
+    for name in ("thinking", "calls"):
+        if type(settings[name]) is not bool:
+            raise RunError(f"{name} is true or false.")
     return settings
