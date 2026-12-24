@@ -124,7 +124,7 @@ class Model:
                     if pipe is self.pipe and self.state == "loading":
                         self.tree = reply["tree"]
                 reply = pipe.recv()
-        except (EOFError, OSError):
+        except (EOFError, OSError, TypeError):
             reply = {"error": "The process that loads the model ended before it was done. The memory may have run out."}
         with self.lock:
             if pipe is not self.pipe or self.state != "loading":
@@ -138,16 +138,18 @@ class Model:
     def unload(self) -> None:
         """End the process. Its memory goes back at once, whatever it was doing."""
         with self.lock:
-            process, self.process = self.process, None
-            self.state, self.folder, self.tree, self.message = "empty", None, None, ""
-            if process is None:
-                return
-            process.terminate()
-            process.join(5)
-            if process.is_alive():
-                process.kill()
+            process = self.process
+            if process is not None:
+                process.terminate()
                 process.join(5)
-            self.pipe.close()
+                if process.is_alive():
+                    process.kill()
+                    process.join(5)
+                if process.is_alive():  # it is not forgotten: another model beside it could fill the memory of the machine
+                    raise Refused("The process that holds the model does not end yet. Its memory is still taken. Try again soon.")
+                self.pipe.close()
+            self.process = None
+            self.state, self.folder, self.tree, self.message = "empty", None, None, ""
 
     def stop(self) -> None:
         with self.lock:
@@ -297,6 +299,11 @@ class App:
             raise Refused("That folder is not one of the models under the configured folders.", 403)
         if folder.problem:
             raise Refused(folder.problem)
+        with self.model.lock:  # two pages that load at the same moment: the second one finds the first one loading
+            self.replace(folder)
+        return self.state()
+
+    def replace(self, folder: Folder) -> None:
         if self.model.state in ("loading", "running"):
             raise Refused("The model is busy. Stop it first.")
         for held in (self.held(), 0):  # first with the loaded model still there: it must not go for one that cannot come
@@ -305,7 +312,6 @@ class App:
                 raise Refused(memory.refusal(folder.need, free, memory.biggest()) or "It does not fit in the free memory.")
             self.model.unload()
         self.model.load(folder)
-        return self.state()
 
 
 def text_of(body: dict, key: str, limit: int = 100_000) -> str:
@@ -586,6 +592,7 @@ def event_line(event: dict) -> str:
 class Server(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
+    request_queue_size = 64  # the standard 5 turns away a page and its files when they come at once
 
     def handle_error(self, request: object, client_address: object) -> None:
         """A browser that goes away in the middle is no fault. Anything else is shown."""

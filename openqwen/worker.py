@@ -4,7 +4,11 @@ import os
 import queue
 import threading
 from collections.abc import Callable
+from contextlib import nullcontext
 from multiprocessing.connection import Connection
+from pathlib import Path
+
+from openqwen import memory
 
 
 CACHE = 1 << 30  # bytes that MLX may keep for its next arrays. Without a limit it kept more than twice what a search needed.
@@ -55,7 +59,8 @@ def main(pipe: Connection, folder: str, stand_in: bool, cpu: bool) -> None:
             from openqwen.anatomy import read
             from openqwen.load import load
         send({"tree": read(folder)})  # from the files' headers, long before the weights are there
-        lab = load(folder)
+        with nullcontext() if stand_in else memory.turn(Path(folder)):
+            lab = load(folder)
         send({"done": True, "value": lab.anatomy()})
     except Exception as error:  # whatever went wrong, the person must be told, and the server must not wait
         send({"done": True, "error": sentence(error)})
@@ -80,6 +85,6 @@ def main(pipe: Connection, folder: str, stand_in: bool, cpu: bool) -> None:
 def sentence(error: Exception) -> str:
     """The core's own errors carry a sentence for the person. Any other error also says its kind."""
     text = str(error).strip()
-    if type(error).__module__.startswith("openqwen.") and text:
+    if (type(error).__module__.startswith("openqwen.") or isinstance(error, MemoryError)) and text:
         return text
     return f"{type(error).__name__}: {text}"[:600] if text else type(error).__name__

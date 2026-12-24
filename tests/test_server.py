@@ -1,10 +1,14 @@
 import http.client
 import json
+import multiprocessing
 import os
+import subprocess
+import sys
 import tempfile
 import threading
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest import mock
 
@@ -199,6 +203,49 @@ class Work(WithServer):
             self.assertEqual(self.web.call("POST", "/api/run", {"messages": ASK})[0], 409)
         self.load()
 
+    def test_two_pages_that_load_at_once_start_one_process(self) -> None:
+        before = set(multiprocessing.active_children())
+        with ThreadPoolExecutor(6) as pages:
+            folders = ["/stand-in/experts", "/stand-in/dense"] * 3
+            replies = list(pages.map(lambda f: self.web.call("POST", "/api/load", {"folder": f})[0], folders))
+            self.assertLessEqual(len(set(multiprocessing.active_children()) - before), 1)
+        self.assertIn(200, replies)
+        self.assertTrue(wait_until_ready(self.app, 20))
+        self.assertEqual(set(multiprocessing.active_children()) - before, {self.app.model.process})
+
+    def test_a_process_that_does_not_end_is_not_forgotten(self) -> None:
+        self.load()
+        real, stuck = self.app.model.process, mock.Mock()
+        stuck.is_alive.return_value = True
+        self.app.model.process = stuck
+        self.assertEqual(self.web.call("POST", "/api/load", {"folder": "/stand-in/dense"})[0], 409)
+        self.assertIs(self.app.model.process, stuck)
+        self.app.model.process = real
+
+    def test_the_model_goes_when_the_server_is_killed(self) -> None:
+        for wait in ("0", "60"):  # with a model that is there, and in the middle of a load
+            with self.subTest(wait):
+                code = (
+                    "import sys, time\nfrom pathlib import Path\nfrom openqwen.server import App\n"
+                    "if __name__ == '__main__':\n app = App([], Path(sys.argv[1]), stand_in=True)\n"
+                    " app.load('/stand-in/dense')\n print(app.model.process.pid, flush=True)\n time.sleep(60)\n"
+                )
+                file = self.root / "serve.py"
+                file.write_text(code)
+                env = {**os.environ, "PYTHONPATH": os.getcwd(), "OPENQWEN_STAND_IN_LOAD": wait}
+                server = subprocess.Popen([sys.executable, str(file), str(self.root)], stdout=subprocess.PIPE, env=env)
+                pid = int(server.stdout.readline())
+                time.sleep(1.5)
+                os.kill(pid, 0)  # it is there
+                server.kill()
+                server.wait()
+                server.stdout.close()
+                end = time.monotonic() + 10
+                with self.assertRaises(ProcessLookupError):
+                    while time.monotonic() < end:
+                        os.kill(pid, 0)
+                        time.sleep(0.05)
+
     def test_a_page_that_shows_another_model_is_told(self) -> None:
         self.load()
         for path, body in (("run", {"messages": ASK}), ("look", {"tokens": [1, 2], "position": 1}), ("find", {"kind": "text", "text": "a"})):  # fmt: skip
@@ -284,6 +331,27 @@ class Folders(WithServer):
             self.assertIn("28 GB can be had", rows["huge"]["problem"])
             self.assertEqual(self.web.call("POST", "/api/load", {"folder": rows["huge"]["folder"]})[0], 409)
         self.assertEqual(self.app.model.folder.name, "now")
+
+    def test_one_load_at_a_time_on_this_machine_and_the_memory_is_counted_then(self) -> None:
+        self.make(self.root / "models" / "big", size=10**10)
+        folder, order = self.root / "models" / "big", []
+        free = [int(20e9)]
+
+        def load(name: str) -> None:
+            try:
+                with memory.turn(folder):
+                    order.append(f"{name} begins")
+                    time.sleep(0.3)
+                    free[0] -= int(12e9)
+                    order.append(f"{name} ends")
+            except MemoryError as error:
+                order.append(str(error))
+
+        with mock.patch.object(memory, "available", side_effect=lambda: free[0]), ThreadPoolExecutor(2) as two:
+            list(two.map(load, ("a", "b")))
+        first = order[0][0]
+        self.assertEqual(order[:2], [f"{first} begins", f"{first} ends"])
+        self.assertIn("8.0 GB can be had", order[2])
 
     def test_a_type_that_the_core_does_not_know_is_refused(self) -> None:
         self.make(self.root / "models" / "other")
