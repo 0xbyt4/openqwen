@@ -113,7 +113,9 @@ def parse(text):
         else:
             ending = None
     if not ending:
-        raise AddressError(f"{text or 'An empty text'} is not an address. Examples: L12, L12.attn, L12.attn.H3, L12.N401.")
+        raise AddressError(
+            f"{text or 'An empty text'} is not an address. Examples: L12, L12.attn, L12.attn.H3, L12.N401."
+        )
     if ending["hold"] is not None:
         if kind not in NEURONS:
             raise AddressError(f"{text}: only a neuron can hold a value. Use *2 to make a part stronger.")
@@ -143,7 +145,9 @@ def _check(address, text, points):
     count = len(points.parts)
     if address.kind == "last norm":
         if address.name not in points.norms[None]:
-            raise AddressError(f"{text}: this model has no such norm after its last layer. It has {_list(points.norms[None])}.")
+            raise AddressError(
+                f"{text}: this model has no such norm after its last layer. It has {_list(points.norms[None])}."
+            )
         return address
     if address.layers[0] < 1 or address.layers[-1] > count:
         raise AddressError(f"{text}: this model has the layers 1 to {count}.")

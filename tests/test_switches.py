@@ -3,9 +3,9 @@
 import time
 import unittest
 
-import tests.tiny as tiny
 import mlx.core as mx
 
+import tests.tiny as tiny
 from openqwen.address import AddressError, check, parse
 from openqwen.points import Points
 from openqwen.switches import Switches
@@ -63,7 +63,9 @@ class SwitchTest(unittest.TestCase):
             if exact:
                 self.assertTrue(tiny.same(switched, wanted), mx.abs(switched - wanted).max())
             else:
-                self.assertTrue(bool(mx.allclose(switched, wanted, atol=1e-3, rtol=1e-3)), mx.abs(switched - wanted).max())
+                self.assertTrue(
+                    bool(mx.allclose(switched, wanted, atol=1e-3, rtol=1e-3)), mx.abs(switched - wanted).max()
+                )
 
     def test_dense(self):
         make = tiny.qwen35
@@ -103,7 +105,9 @@ class SwitchTest(unittest.TestCase):
     def test_experts(self):
         for make in (tiny.qwen4, tiny.qwen35_experts):
             self.prove(make, ["L2.E4"], lambda ls, m: zero(ls[1].mlp.switch_mlp.down_proj, 4))
-            self.prove(make, ["L1-4.E1-3"], lambda ls, m: [zero(x.mlp.switch_mlp.down_proj, slice(1, 4)) for x in ls[:4]])
+            self.prove(
+                make, ["L1-4.E1-3"], lambda ls, m: [zero(x.mlp.switch_mlp.down_proj, slice(1, 4)) for x in ls[:4]]
+            )
             self.prove(make, ["L2.E0-5.N9"], lambda ls, m: zero(ls[1].mlp.switch_mlp.down_proj, (..., 9)))
             self.prove(make, ["L2.S"], lambda ls, m: zero(ls[1].mlp.shared_expert.down_proj, ...))
             self.prove(make, ["L2.S.N5-40"], lambda ls, m: zero(ls[1].mlp.shared_expert.down_proj, (..., slice(5, 41))))
@@ -209,7 +213,11 @@ class SwitchTest(unittest.TestCase):
         self.prove(tiny.qwen35, ["L2.N7=8"], by_hand, exact=False)
 
     def test_off_wins(self):
-        self.prove(tiny.qwen35, ["L2.N7=8", "L2.N0-20", "L2.N7*3"], lambda ls, m: zero(ls[1].mlp.down_proj, (..., slice(0, 21))))
+        self.prove(
+            tiny.qwen35,
+            ["L2.N7=8", "L2.N0-20", "L2.N7*3"],
+            lambda ls, m: zero(ls[1].mlp.down_proj, (..., slice(0, 21))),
+        )
 
     def test_bfloat16(self):
         self.prove(lambda: tiny.qwen35(mx.bfloat16), ["L2.N7"], lambda ls, m: zero(ls[1].mlp.down_proj, (..., 7)))
@@ -261,7 +269,12 @@ class AddressTest(unittest.TestCase):
             with self.subTest(text), self.assertRaisesRegex(AddressError, says) as caught:
                 check([text], self.dense)
             self.assertIn(text, str(caught.exception))
-        for text, says in {"L2.N3": "L2.E0.N0", "L1.ple": "no n-gram", "L1.E6": "experts 0 to 5", "L1.E0.route*2": "only be off"}.items():
+        for text, says in {
+            "L2.N3": "L2.E0.N0",
+            "L1.ple": "no n-gram",
+            "L1.E6": "experts 0 to 5",
+            "L1.E0.route*2": "only be off",
+        }.items():
             with self.subTest(text), self.assertRaisesRegex(AddressError, says):
                 check([text], self.experts)
         for bad in ("L2", None, [3]):
@@ -276,7 +289,9 @@ class AddressTest(unittest.TestCase):
         """As large as Qwen4: 40 layers, 256 experts, 512 neurons each."""
 
         class Big:
-            parts = {n: {"heads": 16, "neurons": 512, "experts": 256, "shared": 512, "ple": False} for n in range(1, 41)}
+            parts = {
+                n: {"heads": 16, "neurons": 512, "experts": 256, "shared": 512, "ple": False} for n in range(1, 41)
+            }
             norms = {n: [] for n in range(1, 41)}
             names = []
 

@@ -79,7 +79,9 @@ def shake(model, seed=7, dtype=mx.float32, bits=None):
         noise = mx.random.normal(value.shape)
         if "norm" in path:
             noise = 0.3 * noise + value.astype(mx.float32)
-        elif path.endswith("A_log") or path.endswith("dt_bias"):
+        elif path.endswith("A_log"):  # the library draws it when the model is built, before the seed is set
+            return mx.log(mx.random.uniform(1, 16, value.shape))
+        elif path.endswith("dt_bias"):
             return value
         else:
             noise = noise * (3.0 if "mlp.gate" in path else 0.3)
@@ -87,7 +89,12 @@ def shake(model, seed=7, dtype=mx.float32, bits=None):
 
     model.update(tree_map_with_path(one, model.parameters()))
     if bits:
-        nn.quantize(model, group_size=32, bits=bits, class_predicate=lambda path, m: "ngram" not in path and hasattr(m, "to_quantized"))
+        nn.quantize(
+            model,
+            group_size=32,
+            bits=bits,
+            class_predicate=lambda path, m: "ngram" not in path and hasattr(m, "to_quantized"),
+        )
     mx.eval(model.parameters())
     model.eval()
     return model

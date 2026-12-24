@@ -1,8 +1,8 @@
 import unittest
 
-import tests.tiny as tiny
 import mlx.core as mx
 
+import tests.tiny as tiny
 from openqwen.points import Points
 
 MODELS = {
