@@ -153,7 +153,7 @@ lab.neuron(address)                        # what is known of one neuron: the wo
   comes from the switch and not from chance. Above 0 both sides of a comparison draw with the same luck.
 - Events of a run: `{"event": "start", "prompt_tokens", "ids"}`, `{"event": "token", "i", "id", "text", "thinking": bool, "p",
   "top": [[text, p], ...], "when"}` (the five likeliest; the word's own time, `"@5"`), `{"event": "end", "reason": "stop" | "length" | "stopped", "seconds",
-  "tokens"}`, `{"event": "error", "text"}`. The marks `<think>` and `</think>` are tokens with an empty text.
+  "tokens", "read", "from_layer", "again"}`, `{"event": "error", "text"}`. The marks `<think>` and `</think>` are tokens with an empty text.
 - Events of a comparison are the same with `"side"`. While both sides have said the same words, the changed side's tokens carry `"shift"`:
   the share of probability that the switches moved, from 0 to 1, so that one sees them work before a word differs. Then once
   `{"event": "parted", "i", "said": {"normal": [text, p in the normal model, p in the changed one], "changed": [...]}}`.
@@ -176,6 +176,32 @@ More that reads, as functions that take the `Lab` (hold `lab.lock`):
 | `neurons.trust(lab)` | layer by layer, how far words read from the weights can be believed |
 | `sober.limits(lab, tokens, start, part, seed, tell)` | for each layer the noise at which fewer than half of an answer's words stay the first choice |
 | `neurons.callers(lab, {name: text, ...})` | the experts that one text calls and the others do not |
+
+## What is kept between two questions
+
+`openqwen/talk.py`. Without it every question reads the whole talk again, for both models, and writes the normal answer anew.
+
+**Reading.** The prompt is cut into blocks by its own words: at a mark that opens a turn, if the block has 64 tokens or more, else after 512. A cut
+depends on nothing that comes later, so a talk that goes on, or whose last question is edited, is cut in the same places as before. The
+caches are kept at two cuts: before the newest question and after it. A run begins at the longest kept beginning of its prompt. That gives the same
+bits as reading all of it, because the same blocks go through the same steps. An answer is read again in the next turn, as the chat template
+writes it: its thoughts are gone there, and linear attention has only a running sum that cannot go back to the word before them.
+
+**A state belongs to a changed model.** Its key is every address and every setting, except `max_tokens`, `temperature`, `seed` and `thinking`. Listeners
+are made from a copy of the settings without these four, so a new kind of switch cannot lean on something that is not in the key. A listener
+with a time says `keeps = False` (nothing of its own is kept) and `starts` (up to that place the normal model's state is right).
+
+**The layers below a change.** A model that is changed from layer 20 on does the same as the normal one in layers 1 to 19. So the normal model leaves
+what entered four of its layers, and the changed one starts at the nearest of them below its first change. This needs no second way
+through the model: the value is put in at the point `L17.in`, and the taps of the layers below hand their input on without computing.
+
+**Answers.** The normal answer to the same words with the same luck is told again, not computed. For the comparison only the last
+step of the model runs, from the kept state before it. A whole job that is asked for once more is told again too. The `end` event says what was done:
+`read` (tokens of the prompt that had to be read), `from_layer` (where that began), `again` (the answer was known).
+
+**Memory.** At most 1 GB, inside the 1.5 GB that a load counts for work. What was not used for the longest time goes first. What entered the
+layers may take a third of it; in a very long talk the lowest of the four layers goes, which saves the least. A stop in the middle leaves
+only states that were complete. Whoever changes weights by hand calls `lab.talk.clear()`. MLX itself holds back at most 1 GiB of freed memory.
 
 ## What the reading means
 
@@ -210,8 +236,9 @@ at most 0.2 GB if every one of Qwen4's 5,263,360 neurons ran. A text is read up 
 **Does it matter?** `weigh` switches the neuron off and measures how far the chances of the next words move (Kullback-Leibler, mean over
 the places). It does the same with up to eight neurons drawn from those of the same layer that were about as strong on the same
 text. This runs in float32: in 16 bits the rounding alone moves the chances by about 0.0003, more than most neurons do. On the
-small model a neuron drawn from all moved them by 0.000007 (median) and a found one by 0.0025, but the found one beat only 35 of 52
-neurons of its own strength. So a find is strong and special to the text; it is often not more important than another strong one.
+small model 24 found neurons moved them by 0.002 (median), 24 drawn by lot from all that ran by 0.000006. Against neurons of
+their own strength the found ones moved more in 84 of 135 pairs, the ones drawn by lot in 108 of 192. That is 62% and 56%, too close
+to tell apart. So a find is strong and special to its text, and strength is what counts: another neuron as strong does about as much.
 
 ## HTTP
 

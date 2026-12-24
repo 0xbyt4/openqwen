@@ -6,7 +6,7 @@ from unittest import mock
 import mlx.core as mx
 
 import tests.tiny as tiny
-from openqwen import lens, run
+from openqwen import lens, run, talk
 from openqwen.address import AddressError, parse
 from openqwen.push import PushError
 from openqwen.switches import Switches
@@ -158,7 +158,7 @@ class WhenTest(unittest.TestCase):
                         },
                     }[off]
                     wanted = by_hand(model, changes, cut=cut)
-                    with mock.patch.object(run, "BLOCK", cut):
+                    with mock.patch.object(talk, "BLOCK", cut):
                         said, chances, _ = scores(lab, [off])
                     self.assertEqual(said, wanted[0])
                     self.assertTrue(tiny.same(chances, wanted[1]))
@@ -175,7 +175,7 @@ class WhenTest(unittest.TestCase):
         silence(layer)
         end = by_hand(model, {}, prompt=prompt)[0][3]  # the fourth word of the thought plays `</think>`
         with mock.patch("openqwen.when.marks", return_value=(1, end)), mock.patch("openqwen.run.marks", return_value=(1, end)):
-            with mock.patch.object(run, "BLOCK", len(prompt) - 1):
+            with mock.patch.object(talk, "BLOCK", len(prompt) - 1):
                 said, chances, times = scores(lab, ["L4@think"], {"thinking": True})
         first = said.index(end)
         layer.load_weights(list(kept.items()), strict=False)
@@ -220,7 +220,7 @@ class WhenTest(unittest.TestCase):
             (["L2.S.N0-63=2@4-", "L2.S.N0-63"], {0: ["L2.S.N0-63"]}),
             (["L1.E0-2.route@1-3", "L1.E3-5.route@4-"], {0: ["L1.E0-2.route"], 3: ["L1.E3-5.route"]}),
         ]:
-            with self.subTest(off), mock.patch.object(run, "BLOCK", len(PROMPT) - 1):
+            with self.subTest(off), mock.patch.object(talk, "BLOCK", len(PROMPT) - 1):
                 said, chances, _ = scores(lab, off)
                 model, points = lab.language_model, lab.points
                 model._position_ids = model._rope_deltas = None

@@ -7,7 +7,7 @@ import mlx.core as mx
 import numpy as np
 
 import tests.tiny as tiny
-from openqwen import lens, noise, run, sober
+from openqwen import lens, noise, sober, talk
 from openqwen.switches import Switches
 from openqwen.when import Clock
 from tests import test_run
@@ -101,7 +101,8 @@ class NoiseTest(unittest.TestCase):
         ):
             want = scores(lab, off)
             for block in (1, 5):
-                with self.subTest(off, block=block), mock.patch.object(run, "BLOCK", block):
+                with self.subTest(off, block=block), mock.patch.object(talk, "BLOCK", block):
+                    lab.talk.clear()
                     said, chances, _ = scores(lab, off)
                     self.assertEqual(said, want[0])
                     self.assertLess(mx.abs(chances - want[1]).max().item(), 1e-4)  # the library rounds otherwise

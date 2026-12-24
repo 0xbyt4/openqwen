@@ -38,7 +38,7 @@ def _push(lab, one, clock):
     except when.WhenError as error:
         raise PushError(f"A push: {error}") from error
     point = f"L{layer}.out"
-    away, towards = (_mean_state(lab, point, one[side]) for side in ("from", "to"))
+    away, towards = (lab.talk.once(("push", point, one[side]), lambda: _mean_state(lab, point, one[side])) for side in ("from", "to"))
     way = (towards - away) * strength
     mx.eval(way)
 
