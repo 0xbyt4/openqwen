@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { about, format, parse, problem, read, tidy } from "../../openqwen/web/address.js";
 import { wrap } from "../../openqwen/web/card.js";
+import { shade, step } from "../../openqwen/web/experts.js";
 import { inWords, OffSet, Ranges, sum } from "../../openqwen/web/off.js";
 import { beats, DARES, met, SEEN, surprise } from "../../openqwen/web/play.js";
 import { foreign, loops, messagesFor, nameFor, partedAt, verdict } from "../../openqwen/web/talk.js";
@@ -47,6 +48,26 @@ test("the box takes small letters, lists and bare numbers", () => {
 
 test("every part can say what it is", () => {
   for (const text of ALL) assert.ok(about(parse(text), big).length > 20);
+});
+
+test("the arrow keys reach every expert of the map and stop at its edges", () => {
+  const walk = (keys, from = [0, 0]) => keys.reduce((at, key) => step(at, key, 40, 256), from);
+  assert.deepEqual(walk(["ArrowDown"]), [0, 128]); // the second line of the same layer
+  assert.deepEqual(walk(["ArrowDown", "ArrowDown", "ArrowRight"]), [1, 1]);
+  assert.deepEqual(walk(["ArrowUp"], [1, 5]), [0, 133]);
+  assert.deepEqual(walk(["ArrowRight"], [0, 255]), [1, 0]);
+  for (const [key, edge] of [["ArrowUp", [0, 3]], ["ArrowLeft", [0, 0]], ["ArrowRight", [39, 255]], ["ArrowDown", [39, 200]]]) assert.deepEqual(walk([key], edge), edge);
+  assert.equal(step([0, 0], "x", 40, 256), null);
+  const seen = new Set();
+  for (let at = [0, 0], last; String(at) !== String(last); last = at, at = step(at, "ArrowRight", 40, 256)) seen.add(String(at));
+  assert.equal(seen.size, 10240);
+});
+
+test("a square never called is not shaded like one that was called once", () => {
+  assert.equal(shade(0, 6000), 0);
+  assert.equal(shade(1, 6000), 1);
+  assert.equal(shade(3000, 6000), 7);
+  assert.equal(shade(5, 0), 0);
 });
 
 test("ranges join, split and count", () => {
