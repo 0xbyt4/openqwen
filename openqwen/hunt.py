@@ -586,6 +586,9 @@ def sentence(result):
         said += f" I read the first {result['checked']} tokens of the new answer."
     if reason == "stopped":
         return said + " You stopped me before I measured what else it breaks."
+    others = result.get("others")
+    if others and not any(o["kept"] for o in others):
+        return said + " But this broke the model: none of the other answers is left either."
     said += " This is the fewest I found, not a proof that fewer cannot do it."
     if result["needed"] and count > 1:
         said += f" Each of them is needed: with any one put back, {f'{to} does not come' if to else f'{word} comes back'}."

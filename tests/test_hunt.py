@@ -87,6 +87,12 @@ class HuntTest(unittest.TestCase):
         late = self.hunt(word, seconds=1, what="heads")
         self.assertIn(late["reason"], ("found", "late", "nothing"))
 
+    def test_a_broken_model_is_no_success(self):
+        result = {"reason": "found", "word": "Paris", "to": None, "set": ["L1.attn.H8"], "ended": True, "needed": True, "checked": 1}
+        others = [{"kept": False}, {"kept": False}]
+        self.assertIn("broke the model", sentence({**result, "others": others}))
+        self.assertNotIn("broke the model", sentence({**result, "others": [*others, {"kept": True}]}))
+
     def test_a_word_spelled_wrong_is_not_gone(self):
         self.assertEqual(still("Shakespeare", "It was William Shakespear."), 15)
         self.assertEqual(still("Paris", "In paris"), 3)

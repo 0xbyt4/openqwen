@@ -63,6 +63,24 @@ class Lab:
 
         run.compare(self, messages, off, settings, emit, stop)
 
+    def damage(self, messages, off, settings, emit, stop, **what):
+        """Where the damage sits: healthy states given back to the changed model, one place after the other."""
+        from openqwen import patch
+
+        patch.damage(self, messages, off, settings, emit, stop, **what)
+
+    def heal(self, messages, off, settings, emit, stop, **where):
+        """A free answer of the changed model with healthy states at one place."""
+        from openqwen import patch
+
+        patch.heal(self, messages, off, settings, emit, stop, **where)
+
+    def transplant(self, giver, taker, settings, emit, stop, **what):
+        """The answer to one question with the inner state of another, layer after layer."""
+        from openqwen import patch
+
+        patch.transplant(self, giver, taker, settings, emit, stop, **what)
+
     def look(self, tokens, position, off, push=()):
         from openqwen import lens
 

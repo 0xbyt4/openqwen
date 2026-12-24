@@ -6,10 +6,12 @@ the chances may differ a little; the lines say by how much.
 
 import sys
 import threading
+from unittest import mock
 
 import mlx.core as mx
 import numpy as np
 
+from openqwen import guard
 from openqwen.load import load
 
 ASK = [{"role": "user", "content": "What is the capital of France?"}]
@@ -78,12 +80,26 @@ def same_luck(lab):
     tell("two equal sides at temperature 1, thinking", not parted, repr("".join(w["text"] for w in words(events, "normal"))))
 
 
+def two_tokens(lab):
+    """How often a mask is built for a text of two tokens, where the library's own would write before its row (see guard.py)."""
+    if not any("indexer" in layer.get("self_attn", {}) for layer in lab.language_model.model.layers):
+        return
+    built, repair, model = [], guard.inside, lab.language_model
+    with mock.patch.object(guard, "inside", lambda choice: built.append(choice.key_len) or repair(choice)):
+        for name, rows in (("one text", [[5, 9]]), ("a batch", [[5, 9], [7, 8]])):
+            for cache in (model.make_cache(), None):
+                built.clear()
+                model._position_ids = model._rope_deltas = None
+                mx.eval(model(mx.array(rows), cache=cache).logits)
+                print(f"      two tokens, {name}, {'with' if cache else 'without'} a cache: {len(built)} masks built", flush=True)
+
+
 def main():
     if "--cpu" in sys.argv:
         mx.set_default_device(mx.cpu)
     mx.set_cache_limit(1 << 30)
     lab = load(sys.argv[1])
-    for check in (looks, long_prompt, idle_expert, same_luck):
+    for check in (looks, long_prompt, idle_expert, same_luck, two_tokens):
         check(lab)
     print(f"most memory: {mx.get_peak_memory() / 1e9:.1f} GB", flush=True)
 
