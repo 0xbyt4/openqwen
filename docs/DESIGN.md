@@ -170,7 +170,8 @@ from these files without the model, so the map can be read while the model answe
 - Numbers, marks and first words of a sentence are compared with the other words of the same texts.
 - *Quiet* experts are those that no word of the six subjects called. Another language or trade may call them.
 - *What a call does not mean*: it does not say what the expert did with the word, or that the word needed it. So `weigh_experts` switches a
-  group off and measures the surprise (minus the logarithm of the chance) at every next word of the three subjects. It does the same with
+  group off and measures the surprise (minus the logarithm of the chance) at every next word of the three subjects, with each text
+  in the place of the model's own answer. (In the place of a person's message the chances of a chat model mean little.) It does the same with
   three draws of as many experts of the same layers that are together called as often on all words (`busy`), and three that are called as often on
   the group's own words (`alike`). Only a group that does more harm than both, and far more on its own kind than elsewhere, is called real.
 

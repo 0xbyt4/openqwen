@@ -416,7 +416,7 @@ class Map:
     def weigh(self, key, loss, emit, stop):
         """Switch a group off and measure how much harder the three subjects become. Gives None when it was stopped.
 
-        `loss(text, off)` is the surprise (minus the logarithm of the chance) at every next word of a text. What was measured once
+        `loss(text, off)` is the surprise (minus the logarithm of the chance) at every next word of a text that the model writes itself. What was measured once
         is kept, so a stopped proof goes on where it was.
         """
         if key not in GROUPS:
@@ -429,7 +429,7 @@ class Map:
         told = [t for t in self.texts if t.tells]
         sets, measured = self.sets(key), {}
         for n, (name, off) in enumerate(sets.items()):
-            mark = hashlib.sha256("\n".join([*(t.key for t in told), *off]).encode()).hexdigest()[:24]
+            mark = hashlib.sha256("\n".join(["as an answer", *(t.key for t in told), *off]).encode()).hexdigest()[:24]
             path = self.folder / "loss" / f"{mark}.npz"
             if not path.is_file():
                 rows = []
@@ -442,11 +442,11 @@ class Map:
             with np.load(path) as file:
                 measured[name] = [file[f"arr_{i}"] for i in range(len(told))]
         result = self._result(key, measured)
-        _replace(self.folder / f"weighed-{key}.json", lambda file: file.write(json.dumps(result).encode()))
+        _replace(self.folder / f"proof-{key}.json", lambda file: file.write(json.dumps(result).encode()))
         return result
 
     def weighed(self, key):
-        path = self.folder / f"weighed-{key}.json"
+        path = self.folder / f"proof-{key}.json"
         if not path.is_file():
             return None
         result = json.loads(path.read_text("utf-8"))
