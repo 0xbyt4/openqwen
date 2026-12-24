@@ -2,6 +2,7 @@
 
 import { about, bent, format, parse, plain, read, tidy, where } from "./address.js";
 import { $, call, events, fill, h, toast } from "./dom.js";
+import { Experts } from "./experts.js";
 import { FindBox } from "./find.js";
 import { Hunts, wordAt } from "./hunt.js";
 import { Gaze } from "./gaze.js";
@@ -58,6 +59,21 @@ const gaze = new Gaze($("gaze"), {
   toggle: (part, out) => change((off) => off.set(part, out)), open: (part) => go(part), fail: say,
 });
 
+const experts = new Experts($("experts-box"), {
+  off: () => S.off, ready: () => ready(), stop: () => S.busy?.stop(), go: (address) => { experts.close(); go(parse(address)); },
+  toggle: (part, out) => { $("address").value = format(part); change((off) => off.set(part, out)); },
+  pull: (list, out) => change((off) => list.forEach((a) => off.set(parse(a), out))),
+  opened: () => { finder.close(); pusher.close(); document.body.classList.add("with-map"); }, closed: () => document.body.classList.remove("with-map"),
+  work: async (path, body, each) => {
+    if (!ready()) throw new Error("The model is still at work.");
+    S.busy = { stop: () => call("POST", "/api/stop", {}).catch(say) };
+    drawBusy();
+    try {
+      for await (const e of events(body, undefined, path)) { if (e.event === "error") throw new Error(e.text); each(e); }
+    } finally { S.busy = null; drawBusy(); experts.update(); }
+  },
+});
+
 // ---- the model ----
 
 async function refresh() {
@@ -98,6 +114,7 @@ function forget() {
   S.push = [];
   finder.close();
   pusher.close();
+  experts.setTree(null);
   drawTray();
 }
 
@@ -112,6 +129,7 @@ function setTree(tree, pencil) {
   $("sheet").hidden = $("readout").hidden = $("tools").hidden = false;
   $("address").placeholder = tree.layers[0].mlp === "experts" ? "L12.E37.N401 or L10-14.attn" : "L12.N401 or L10-14.attn";
   sheet.setTree(tree, S.off, pencil, S.push);
+  if (!pencil) experts.setTree(tree);
   drawTray();
   const m = tree.model;
   fill($("readout"), h("p", null, h("b", null, `${m.layers ?? tree.layers.length} layers, ${number(tree.neurons_total)} neurons.`), " Point at a part to ask what it is."), h("p.faint", null, "A peg pulls its part out. A strip opens the layer."));
@@ -200,6 +218,7 @@ function undo() {
 
 function changed() {
   sheet.update(S.off, S.push);
+  experts.update();
   if (S.part) tell(S.part, S.extra);
   sessionStorage.setItem("off", JSON.stringify({ model: S.model.folder, off: S.off.list(), push: S.push }));
   drawTray();
@@ -366,7 +385,7 @@ async function run(body, sides, grow, told = {}) {
       if (e.event === "error" && e.side && sides[e.side]) { Object.assign(sides[e.side], { end: "error", wrong: e.text }); grow(e.side); }
       else if (e.event === "parted") told.said = e.said;
       else if (e.event === "start") prompt = e.ids ?? null;
-      else if (e.event === "token") { sides[e.side].tokens.push(e); grow(e.side); }
+      else if (e.event === "token") { called(sides, e); sides[e.side].tokens.push(e); grow(e.side); }
       else if (e.event === "end") { sides[e.side].end = e.reason; sides[e.side].seconds = e.seconds; sides[e.side].again = e.again; grow(e.side); }
       else if (e.event === "error") throw new Error(e.text);
     }
@@ -385,6 +404,14 @@ function replay(kept, words) {
   replace(kept.off, words, kept.push);
   const warm = kept.settings?.temperature > 0 ? `Temperature ${kept.settings.temperature} and seed ${kept.settings.seed}, as then.` : undefined;
   ask(kept.question, warm, { settings: kept.settings, before: kept.before ?? [] });
+}
+
+/** The experts that come with a word were called for the one before it: the model reads a word to say the next. */
+function called(sides, e) {
+  if (!e.calls) return;
+  const before = sides[e.side].tokens.at(-1);
+  if (before) before.called = e.calls;
+  if (e.side === "changed" || !sides.changed) experts.called(e.calls);
 }
 
 async function ask(question, note, kept) {
@@ -406,11 +433,13 @@ async function ask(question, note, kept) {
   drawTalk();
   view.el.scrollIntoView({ block: "end" });
   try {
-    const { prompt } = await run({ messages, off, settings: { ...set, push }, compare: both }, turn, (side) => { view.grow(side); follow(); }, turn);
+    if (experts.isOpen) experts.begin(other ? "changed" : "normal");
+    const { prompt } = await run({ messages, off, settings: { ...set, push, calls: experts.isOpen }, compare: both }, turn, (side) => { view.grow(side); follow(); }, turn);
     turn.prompt = prompt;
   } catch (error) { turn.error = error.message; }
   for (const side of ["normal", "changed"]) if (turn[side] && !turn[side].end) { turn[side].end = "stopped"; view.grow(side); }
   view.finish();
+  experts.end();
   follow();
   drawAgain();
   if (!turn.error) { await stamp(turn, view); saveChat(); }
@@ -486,6 +515,7 @@ $("question").addEventListener("keydown", (e) => {
 
 function hint(el, token) {
   const pop = $("pop");
+  if (experts.isOpen && !S.busy) experts.light(token?.called);
   if (!el) return void (pop.hidden = true);
   const rows = (token.top ?? []).slice(0, 5);
   fill(pop, 
@@ -639,10 +669,11 @@ function newTalk() {
 
 // ---- buttons and keys ----
 
-$("model").addEventListener("click", () => { if (S.state === "ready") { S.picking = !S.picking; drawPicker(); if (!S.picking) drawTray(); } });
+$("model").addEventListener("click", () => { if (S.state === "ready") { S.picking = !S.picking; experts.close(); drawPicker(); if (!S.picking) drawTray(); } });
 $("shelf").addEventListener("click", () => shelf.open(shelf.tab === "dares" ? "oddities" : shelf.tab));
 $("dares").addEventListener("click", () => shelf.open("dares"));
 $("find").addEventListener("click", () => finder.toggle());
+$("experts").addEventListener("click", () => (experts.isOpen ? experts.close() : (finishMargin(), experts.open())));
 $("push").addEventListener("click", () => pusher.toggle());
 $("newtalk").addEventListener("click", () => (S.busy ? toast("The model is still answering.") : newTalk()));
 $("settings").addEventListener("click", () => {
@@ -664,6 +695,7 @@ addEventListener("keydown", (e) => {
     if (closeMenu()) return;
     if (S.busy) return S.busy.stop();
     if (sheet.marginRows || gaze.isOpen) return finishMargin();
+    if (experts.isOpen) return experts.close();
     return sheet.close();
   }
   if (e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || document.querySelector("dialog[open]")) return;

@@ -80,6 +80,20 @@ class Lab:
 
         hunt.hunt(self, messages, word, off, settings, emit, stop)
 
+    def map_experts(self, folder, emit, stop):
+        """Read the texts of the map of the experts and keep the calls in `folder`: see atlas.py."""
+        from openqwen import calls
+
+        with self.lock:
+            calls.make(self, folder, emit, stop)
+
+    def weigh_experts(self, folder, group, emit, stop):
+        """What becomes harder without one group of the map, against experts drawn by lot."""
+        from openqwen import calls
+
+        with self.lock:
+            calls.weigh(self, folder, group, emit, stop)
+
     def neuron(self, address):
         from openqwen import neurons
 

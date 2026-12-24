@@ -10,7 +10,7 @@ places, and going on from a kept state gives the same bits as reading all of it 
   19 what the normal one did. It takes their caches from there and begins at the nearest room below its change.
 - **Answers** that ran to their end. The same words, the same changes and the same luck give the same answer.
 
-What is changed in the model is known by what was asked for: the addresses, and all settings but the four in FREE. A new setting is part
+What is changed in the model is known by what was asked for: the addresses, and all settings but those in FREE. A new setting is part
 of it without a line here. A listener can say two things about itself: `keeps = False` (what is computed with it is of no use to a later
 run), and `starts = place` (before that place in the text it does nothing, so up to there the state is the normal model's).
 """
@@ -26,7 +26,7 @@ from mlx_vlm.models.qwen4_exp.language import Qwen4ExpBatchInvariantForward
 BLOCK = 512  # the most tokens that are read at once, between two looks at `stop`
 SHORT = 64  # a turn that begins sooner than this after a cut makes no cut: small blocks read slowly
 LIMIT = 1_000_000_000  # bytes for all that is kept. A load counts 1.5 GB for work: this, and two answers on their way
-FREE = ("max_tokens", "temperature", "seed", "thinking")  # three choose words, the last is seen in the prompt's own words
+FREE = ("max_tokens", "temperature", "seed", "thinking", "calls")  # three choose words, one is seen in the prompt's words, one only reads
 EVENT = 1500  # about the bytes of one event of an answer
 NORMAL = "normal"
 ONCE = "once"  # a run of which nothing is kept, but that can begin where the normal model was
@@ -168,8 +168,9 @@ class Talk:
 class Reading:
     """The way of one model through one prompt: from the best kept state to the last word."""
 
-    def __init__(self, talk, key, words, pairs):
-        self.talk, self.key, self.words, self.pairs = talk, key, words, pairs
+    def __init__(self, talk, key, words, pairs, watching=()):
+        """`watching`: listeners that only read, and only the last block, where every layer is computed."""
+        self.talk, self.key, self.words, self.pairs, self.watching = talk, key, words, pairs, watching
         self.model = talk.model
         self.caches, self.places = self.model.make_cache(), (None, None)
         self.kept = 0  # so many words need no reading
@@ -223,7 +224,8 @@ class Reading:
         model, last = self.model, end == len(self.words.ids)
         lower = self.from_layer - 1 if self.shared and end <= self.shared[0] else 0
         model._position_ids, model._rope_deltas = self.places
-        with self._rooms(begin, lower) as seen, self.talk.points.listening(*self.pairs):
+        watching = self.watching if last and not lower else ()
+        with self._rooms(begin, lower) as seen, self.talk.points.listening(*self.pairs, *watching):
             rest = {"logits_to_keep": 1} if last else {"skip_logits": True}
             out = model(mx.array([self.words.ids[begin:end]]), cache=self.caches, **rest).logits
             # Also the caches of layers whose work was thrown away: else their unfinished sums pile up.

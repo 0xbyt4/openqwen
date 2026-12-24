@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-from openqwen import memory, worker
+from openqwen import atlas, memory, worker
 from openqwen.store import KINDS, NAME_LIMIT, Store
 
 WEB = Path(__file__).parent / "web"
@@ -245,6 +245,8 @@ class App:
         self.roots, self.stand_in = roots, stand_in
         self.store = Store(data)
         self.model = Model(stand_in=stand_in, cpu=cpu)
+        self.map: atlas.Map | None = None
+        self.map_lock = threading.Lock()
 
     def folders(self) -> list[Folder]:
         if self.stand_in:
@@ -293,6 +295,28 @@ class App:
                 "available": memory.available(),
                 "stand_in": self.stand_in,
             }
+
+    def map_folder(self) -> Path:
+        folder = self.model.folder
+        if folder is None:
+            raise Refused("No model is loaded.")
+        return atlas.folder_of(self.store.folder, folder.path)
+
+    def experts(self) -> atlas.Map:
+        """The map of the loaded model. It is counted here, so it can be asked while the model answers."""
+        folder = self.map_folder()
+        with self.map_lock:
+            if self.map is None or self.map.folder != folder:
+                self.map = atlas.Map(folder)
+            return self.map
+
+    def experts_overview(self) -> dict:
+        left, of = len(atlas.missing(self.map_folder())), len(atlas.TEXTS)
+        if left:
+            return {"made": False, "read": of - left, "of": of}
+        found = self.experts()
+        with self.map_lock:  # two pages at once must not count the groups twice
+            return {"made": True, "read": of, "of": of, **found.overview()}
 
     def load(self, wanted: str) -> dict:
         folder = next((f for f in self.folders() if str(f.path) == wanted), None)
@@ -386,6 +410,7 @@ def run_job(body: dict) -> dict:
         "temperature": float(number(given.get("temperature"), 0, 2, 0)),
         "seed": int(number(given.get("seed"), 0, 2**31 - 1, 0)),
         "thinking": given.get("thinking") is True,
+        "calls": given.get("calls") is True,
         "push": pushes(given.get("push", [])),
     }
     compare = body.get("compare") is True
@@ -467,6 +492,9 @@ class Handler(BaseHTTPRequestHandler):
         except Refused as error:
             self.close_connection = True  # a body that was not read must not be taken for the next request
             self.reply({"error": str(error)}, error.status)
+        except atlas.AtlasError as error:
+            self.close_connection = True
+            self.reply({"error": str(error)}, 404)
         except (BrokenPipeError, ConnectionResetError):
             self.close_connection = True
         except Exception as error:
@@ -544,6 +572,10 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(app.model.tree)
             case ["api", "neuron", address] if len(address) < 200:
                 self.reply(app.model.answer({"op": "neuron", "address": address}))
+            case ["api", "experts"]:
+                self.reply(app.experts_overview())
+            case ["api", "experts", address] if len(address) < 200:
+                self.reply(app.experts().face(address))
             case ["api", kind] if kind in KINDS:
                 self.reply({"items": app.store.all(kind)})
             case ["api", kind, name] if kind in KINDS:
@@ -583,6 +615,12 @@ class Handler(BaseHTTPRequestHandler):
                 self.stream(run_job(self.asked()))
             case ["api", "hunt"]:
                 self.stream(hunt_job(self.asked()))
+            case ["api", "experts", "map"]:
+                self.asked()
+                self.stream({"op": "map", "folder": str(app.map_folder())})
+            case ["api", "experts", "weigh"]:
+                group = text_of(self.asked(), "group", 40)
+                self.stream({"op": "weigh", "folder": str(app.map_folder()), "group": group})
             case ["api", "look"]:
                 self.reply(app.model.answer(look_job(self.asked())))
             case ["api", "gaze"]:

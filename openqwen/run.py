@@ -4,6 +4,7 @@ import time
 
 import mlx.core as mx
 
+from openqwen.calls import Watch
 from openqwen.push import pushes
 from openqwen.switches import Switches
 from openqwen.talk import FREE, NORMAL, ONCE, Reading, Said, Words
@@ -11,7 +12,7 @@ from openqwen.when import Clock, Story, inside_thought, marks, remember
 
 LIKELIEST = 5
 ENDED = ("stop", "length")  # an answer that was not broken off
-DEFAULTS = {"max_tokens": 512, "temperature": 0.0, "seed": 0, "thinking": False, "push": []}
+DEFAULTS = {"max_tokens": 512, "temperature": 0.0, "seed": 0, "thinking": False, "push": [], "calls": False}
 
 
 class RunError(ValueError):
@@ -97,7 +98,9 @@ class Answer:
         self.key = lab.talk.key(switches.texts, rest, self.pairs)
         heat = self.settings["temperature"]
         self.luck = (heat, self.settings["seed"] if heat else 0)
-        self.name = None if self.key in (None, ONCE) else (self.key, self.words.packed, self.luck, self.settings["max_tokens"])
+        self.name = None if self.key in (None, ONCE) else (self.key, self.words.packed, self.luck, self.settings["max_tokens"], self.settings["calls"])
+        self.watch = Watch(lab.points)  # it only reads, so it is not in the key
+        self.watching = self.watch.pairs if self.settings["calls"] else []
         self.cache = None
         self.places = (None, None)  # what the library's model remembers between two calls: it belongs to one answer
         self.place = -1  # the number of the newest word
@@ -118,6 +121,8 @@ class Answer:
         yield {"event": "start", "prompt_tokens": len(self.words.ids), "ids": self.words.ids}
         remember(self.lab, self.words.ids)
         known = self.lab.talk.get("said", self.words.packed, self.luck) if self.key == NORMAL else None
+        if known is not None and self.settings["calls"] and known.events and "calls" not in known.events[-1]:
+            known = None
         if known is not None and (known.reason == "stop" or self.settings["max_tokens"] <= len(known.events)):
             yield from self._again(known, stop)
         else:
@@ -133,7 +138,7 @@ class Answer:
                 reason = "stopped"
                 break
             self.place, self.said, self._chances = count, event["id"], None
-            yield dict(event)
+            yield {name: value for name, value in event.items() if name != "calls" or self.settings["calls"]}
             count += 1
         if reason == "stop":
             self.place, self.said, self._chances = count, known.end, None
@@ -159,7 +164,7 @@ class Answer:
         story = Story(opened, closed, thinking)
         key = mx.random.key(self.settings["seed"])
         reason, count = "length", 0
-        reading = Reading(self.lab.talk, self.key, self.words, self.pairs)
+        reading = Reading(self.lab.talk, self.key, self.words, self.pairs, self.watching)
         events, first, hidden = [], None, []
         while count < self.settings["max_tokens"]:
             began = time.perf_counter()
@@ -196,6 +201,7 @@ class Answer:
                 "p": self.chance(token),
                 "top": likeliest,
                 "when": story.label,
+                **self.watch.take(),  # who was called for the word before this one, the newest that was read
             }
             events.append(event)
             yield dict(event)
@@ -221,7 +227,7 @@ class Answer:
             return None, None
         model, normal = self.lab.language_model, self.key == NORMAL
         model._position_ids, model._rope_deltas = self.places
-        with self.lab.points.listening(*self.pairs):
+        with self.lab.points.listening(*self.pairs, *self.watching):
             out = model(mx.array([[self.said]]), cache=self.cache, logits_to_keep=1, return_hidden=normal)
             state = out.hidden_states[-1] if normal else None
             mx.eval(out.logits, [c.state for c in self.cache], [] if state is None else state)
@@ -285,6 +291,7 @@ def _settings(given):
         raise RunError("temperature is a number from 0 to 10.")
     if type(seed) is not int or not 0 <= seed < 2**63:
         raise RunError("seed is a whole number from 0 on.")
-    if type(settings["thinking"]) is not bool:
-        raise RunError("thinking is true or false.")
+    for name in ("thinking", "calls"):
+        if type(settings[name]) is not bool:
+            raise RunError(f"{name} is true or false.")
     return settings

@@ -45,7 +45,7 @@ export async function call(method, path, body) {
   return data;
 }
 
-/** The events of one run or hunt, as they come. */
+/** The events of one run, or of other work that takes long, as they come. */
 export async function* events(body, signal, path = "/api/run") {
   let reply;
   try {

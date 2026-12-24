@@ -73,11 +73,16 @@ def main(pipe: Connection, folder: str, stand_in: bool, cpu: bool) -> None:
         "mattered": lambda job: lab.mattered(job["tokens"], job["position"], **job["about"]),
         "habits": lambda job: lab.habits(),
     }
+    streams = {
+        "run": lambda job: run(lab, job, send, stop),
+        "map": lambda job: lab.map_experts(job["folder"], send, stop),
+        "weigh": lambda job: lab.weigh_experts(job["folder"], job["group"], send, stop),
+    }
     while True:
         job = jobs.get()
         try:
-            if job["op"] == "run":
-                run(lab, job, send, stop)
+            if job["op"] in streams:
+                streams[job["op"]](job)
                 send({"done": True, "value": None})
             elif job["op"] == "hunt":
                 lab.hunt(job["messages"], job["word"], job["off"], job["settings"], send, stop)

@@ -71,6 +71,20 @@ class RunTest(unittest.TestCase):
         self.assertEqual(changed, greedy(model, PROMPT, 12))
         self.assertNotEqual(changed, self.said(self.run_()))
 
+    def test_the_called_experts_come_with_each_word_and_change_nothing(self):
+        """They are the ones of the newest word that was read, also when some are closed to the router."""
+        plain = self.run_(["L2.E1.route"])
+        rows = {}
+        names = [name for name in self.lab.points.names if name.endswith(".experts")]
+        with self.lab.points.listening((names, lambda n, v, a: rows.setdefault(n, []).append(a["experts"][0, -1].tolist()))):
+            watched = self.run_(["L2.E1.route"], calls=True)
+        told = [e.pop("calls") for e in watched if e["event"] == "token"]
+        self.assertEqual(told, [[e for n in names for e in rows[n][i]] for i in range(12)])
+        self.assertNotIn(1, [e for row in told for e in row[3:6]])
+        self.assertEqual(watched[:-1], plain[:-1])
+        dense = self.run_(lab=self.lab_of(tiny.qwen35()), calls=True)
+        self.assertNotIn("calls", dense[1])
+
     def test_a_token_event(self):
         events = self.run_(max_tokens=2)
         first = events[1]
