@@ -29,6 +29,8 @@ def main() -> None:
     )
     parser.add_argument("--no-browser", action="store_true", help="do not open the page")
     args = parser.parse_args()
+    if args.port is not None and not 0 < args.port < 65536:
+        parser.error("a port is a number from 1 to 65535")
     if problem := start.problem(args.stand_in, args.cpu):
         parser.exit(1, problem + "\n")
     if not args.stand_in and (warning := start.warning()):
