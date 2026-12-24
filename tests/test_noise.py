@@ -7,7 +7,7 @@ import mlx.core as mx
 import numpy as np
 
 import tests.tiny as tiny
-from openqwen import noise, run
+from openqwen import lens, noise, run, sober
 from openqwen.switches import Switches
 from openqwen.when import Clock
 from tests import test_run
@@ -54,10 +54,10 @@ class NoiseTest(unittest.TestCase):
                     self.assertAlmostEqual(sizes.mean(), 0.5, delta=0.03, msg=point)  # 64 numbers a word, 24 words
                     self.assertLess(np.abs(sizes - 0.5).max(), 0.25)
 
-    def test_every_stream_gets_the_same_draw(self):
+    def test_every_stream_gets_a_draw_of_its_own(self):
         before, after = (v.reshape(24, 4, 64) for v in measured(self.lab, "L4.out", ["L4~1"]))
-        drawn = (after - before) / rms(before)[..., None]
-        self.assertLess(np.abs(drawn - drawn[:, :1]).max(), 1e-4)
+        drawn = ((after - before) / rms(before)[..., None]).transpose(1, 0, 2).reshape(4, -1)
+        self.assertLess(np.abs(np.corrcoef(drawn) - np.eye(4)).max(), 0.1)
 
     def test_neurons_heads_and_experts_are_measured_by_their_own_size(self):
         before, after = measured(self.lab, "L4.shared", ["L4.S.N10-19~0.5"])
@@ -129,6 +129,23 @@ class NoiseTest(unittest.TestCase):
         self.assertFalse(tiny.same(normal[3], later[3]))
         self.assertFalse(tiny.same(normal[0], drunk[0]))
         self.assertEqual(len(PROMPT), 14)
+
+    def test_how_much_a_layer_can_take(self):
+        """The share of kept words, against a count by plain passes over the same text."""
+        said = scores(self.lab, [])[0]
+        heard = []
+        found = sober.limits(self.lab, PROMPT + said, len(PROMPT), seed=3, tell=heard.append)
+        self.assertEqual(heard, found["layers"])
+        self.assertEqual((found["words"], found["normal"], len(heard)), (12, 1.0, 5))
+        for row in heard:
+            for amount, share in row["kept"]:
+                off = [f"L{row['n']}~{amount}#3"]
+                hits = 0
+                for i, word in enumerate(said):
+                    top = lens.look(self.lab, PROMPT + said, len(PROMPT) + i, off)["layers"][-1]["top"][0][0]
+                    hits += top == f"w{word}"
+                self.assertAlmostEqual(share, hits / 12, places=5)
+                self.assertEqual(share < 0.5, row["limit"] is not None and amount >= row["limit"])
 
     def test_in_four_bits(self):
         lab = self.lab_of(tiny.qwen4(bits=4))

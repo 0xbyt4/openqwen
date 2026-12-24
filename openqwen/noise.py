@@ -9,9 +9,9 @@ thing. The thing is what the address names. For a layer or a part it is the row 
 the shared expert its row of neurons, for a neuron its own value, for `L12.E3.route` the spread of the router's scores on that word. A range means
 each of its members by itself, as everywhere.
 
-**Four streams.** Qwen4 carries four streams, each with a size of its own. Every stream gets the same draw, times its own size. The streams start as
-four copies of one row and whatever reads them takes a weighted mean, so that streams that point the same way tremble as one state
-would. Four separate draws would partly cancel in that mean.
+**Four streams.** Qwen4 carries four streams, each with a size of its own. Every stream gets a draw of its own, times its own size. Measured on
+Qwen4: the streams point different ways (a cosine near 0.26 in layers 4 to 34), and noise of 0.5 on each is still 0.41 to 0.61 of
+what the model's last mixer makes of them. One draw for all four would come out there as 0.64 to 0.82, because it adds up where the streams do not.
 
 **Seed.** A number is drawn from the seed, the part and the word's place in the text, and from nothing else. So the blocks in which a prompt is
 read, a later look at the same words, and other switches change nothing in the draw. Two noises on one part with one seed are one noise.
@@ -64,9 +64,8 @@ class Whole:
         if value.ndim == 4:  # a norm inside the attention: one row for each head
             items = mx.broadcast_to(mx.arange(value.shape[2]), value.shape[1:3])
         for seed, amount in self.amounts.items():
-            if amount:
-                drawn = draw(seed, name, places, rows.shape[-1], items)
-                rows = rows + amount * sizes * (drawn[:, None] if many else drawn)
+            drawn = draw(seed, name, places, value.shape[-1], items)
+            rows = rows + amount * sizes * (drawn.reshape(rows.shape[1:]) if many else drawn)
         return rows.reshape(value.shape).astype(value.dtype)
 
 
