@@ -178,6 +178,14 @@ free and refuses with a sentence when it does not fit: another program can hold 
 One job at a time: a second one is refused with 409. Only a look at a neuron or at a word, which the page asks for by itself, lets the next
 job wait for it. When the page goes away in the middle of an answer, the answer stops.
 
+## Model folders
+
+Looked for in `~/models`, the Hugging Face cache and LM Studio's folder, or where `--models` says (`places.py`). A folder is opened as it comes from the
+hub; nothing is written into it or copied from it. Qwen4's n-gram tables (11.5 GB of the 35B model) stay in its weight files: `tables.py` finds
+from the files' headers where each table lies and tells mlx-vlm, which then reads the few rows that a word needs. A folder that
+was prepared for this beforehand (`ple_storage` in its config) opens as before. What is not whole, too large or of another kind
+is refused with a sentence that says what to do.
+
 ## Honest words
 
 The page says what was measured, not what it means: "fired most on this word", not "this is the neuron for cats".
