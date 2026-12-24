@@ -103,6 +103,11 @@ class Model:
     def _wait(self, pipe: multiprocessing.connection.Connection) -> None:
         try:
             reply = pipe.recv()
+            if "tree" in reply:
+                with self.lock:
+                    if pipe is self.pipe and self.state == "loading":
+                        self.tree = reply["tree"]
+                reply = pipe.recv()
         except (EOFError, OSError):
             reply = {"error": "The process that loads the model ended before it was done. The memory may have run out."}
         with self.lock:

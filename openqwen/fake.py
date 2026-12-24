@@ -17,7 +17,7 @@ MODELS = [
     {"folder": "/stand-in/dense", "name": "Stand-in, dense, 24 layers", "type": "stand-in"},
 ]
 PAUSE = 0.02  # seconds for one word, so that the page shows how an answer grows
-LOAD = 1.0
+LOAD = 2.0
 
 ANSWERS = {
     "capital of france": "The capital of France is Paris. It lies on the Seine and is home to about two million people.",
@@ -97,9 +97,11 @@ def tree(experts: bool) -> dict:
     layers = []
     for n in range(1, count + 1):
         full = n % 4 == 0
-        norms = ["attn_in", "mlp_in"] + (["query", "key"] if full else ["linear"])
+        around = ["attn_hyper_connection.hc_norm", "mlp_hyper_connection.hc_norm"]
+        norms = around if experts else ["input_layernorm", "post_attention_layernorm"]
+        norms = norms + (["self_attn.q_norm", "self_attn.k_norm"] if full else ["linear_attn.norm"])
         if experts and n == 2:
-            norms += ["ple_query", "ple_key", "ple_conv"]
+            norms += ["ple.norm_query", "ple.norm_key", "ple.norm_conv"]
         layers.append(
             {
                 "n": n,
@@ -122,8 +124,8 @@ def tree(experts: bool) -> dict:
 
 NUMBERS = r"\d+(?:-\d+)?(?:,\d+(?:-\d+)?)*"
 ADDRESS = re.compile(
-    rf"(?:L({NUMBERS})(?:\.(?:(attn)(?:\.H({NUMBERS}))?|(mlp)|(ple)|norm\.(\w+)|(S)(?:\.N({NUMBERS}))?"
-    rf"|E({NUMBERS})(?:\.N({NUMBERS}))?|N({NUMBERS})))?|norm\.(\w+))"
+    rf"(?:L({NUMBERS})(?:\.(?:(attn)(?:\.H({NUMBERS}))?|(mlp)|(ple)|norm\.([\w.]+)|(S)(?:\.N({NUMBERS}))?"
+    rf"|E({NUMBERS})(?:\.N({NUMBERS}))?|N({NUMBERS})))?|norm\.([\w.]+))"
 )
 
 
@@ -264,6 +266,10 @@ def number(text: str) -> int:
     n = zlib.crc32(text.encode()) % 50_000
     NAMES[n] = text
     return n
+
+
+def read(folder: str) -> dict:
+    return tree(folder == MODELS[0]["folder"])
 
 
 def load(folder: str) -> Lab:

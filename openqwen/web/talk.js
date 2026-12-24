@@ -65,5 +65,6 @@ export function nameFor(turn) {
   const at = partedAt(a, b);
   if (loops(textOf(turn.changed))) return "A stuck record";
   if (turn.normal && at !== null && a[at]?.text.trim() && b[at]?.text.trim()) return `${a[at].text.trim()} became ${b[at].text.trim()}`.slice(0, 60);
-  return textOf(turn.changed ?? turn.normal).trim().split(/\s+/).slice(0, 6).join(" ").slice(0, 60) || "Silence";
+  const rest = at === null ? "" : b.slice(at).filter((t) => !t.thinking).map((t) => t.text).join("");
+  return (rest.trim() || textOf(turn.changed ?? turn.normal)).trim().split(/\s+/).slice(0, 6).join(" ").slice(0, 60) || "Silence";
 }

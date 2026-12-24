@@ -170,7 +170,7 @@ export class OffSet {
 }
 
 const WORDS = {
-  layer: ["layer", "layers"], attn: ["attention", "attentions"], mlp: ["feed-forward part", "feed-forward parts"],
+  layer: ["layer", "layers"], attn: ["attention part", "attention parts"], mlp: ["feed-forward part", "feed-forward parts"],
   ple: ["n-gram part", "n-gram parts"], shared: ["shared expert", "shared experts"], norm: ["norm", "norms"],
   head: ["head", "heads"], expert: ["expert", "experts"], neuron: ["neuron", "neurons"],
 };

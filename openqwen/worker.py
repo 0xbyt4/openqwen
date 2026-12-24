@@ -65,13 +65,15 @@ def main(pipe: Connection, folder: str, stand_in: bool, cpu: bool) -> None:
     threading.Thread(target=listen, daemon=True).start()
     try:
         if stand_in:
-            from openqwen.fake import load
+            from openqwen.fake import load, read
         else:
             if cpu:
                 import mlx.core as mx
 
                 mx.set_default_device(mx.cpu)
+            from openqwen.anatomy import read
             from openqwen.load import load
+        send({"tree": read(folder)})  # from the files' headers, long before the weights are there
         lab = load(folder)
         send({"done": True, "value": lab.anatomy()})
     except Exception as error:  # whatever went wrong, the person must be told, and the server must not wait
