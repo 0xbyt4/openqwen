@@ -1,6 +1,6 @@
 // openqwen's page: what is loaded, what is out, what was said, and how they hang together.
 
-import { about, bent, format, parse, read, tidy, where } from "./address.js";
+import { about, bent, format, parse, plain, read, tidy, where } from "./address.js";
 import { $, call, events, fill, h, toast } from "./dom.js";
 import { FindBox } from "./find.js";
 import { inWords, OffSet, sum } from "./off.js";
@@ -8,7 +8,7 @@ import { PushBox } from "./push.js";
 import { met, STARTERS, surprise } from "./play.js";
 import { Sheet } from "./sheet.js";
 import { Shelf } from "./shelf.js";
-import { messagesFor, partedAt, percent, textOf } from "./talk.js";
+import { cut, messagesFor, partedAt, percent, textOf } from "./talk.js";
 import { TurnView } from "./turn.js";
 
 const S = {
@@ -31,13 +31,13 @@ const sheet = new Sheet($("sheet"), {
   redraw: () => sheet.draw(),
 });
 const shelf = new Shelf({
-  pull: (off, words, push) => replace(off, words, push), open: (item) => openChat(item), ask: (q) => ask(q),
+  pull: (off, words, push) => replace(off, words, push), open: (item) => openChat(item), before: (turn) => before(turn),
   tree: () => S.tree, model: () => S.model?.name ?? "",
-  seen: (s) => { replace(s.off, "It is set up.", s.push); ask(s.ask); },
+  replay: (v, words) => replay(v, words),
   dare: (d) => { S.dare = d; if (d.ask) $("question").value = d.ask; drawAgain(); $("question").focus(); },
 });
 const finder = new FindBox($("find-box"), {
-  tree: () => S.tree, off: () => S.off, go: (address) => go(parse(address)),
+  tree: () => S.tree, off: () => S.off, push: () => S.push, folder: () => S.model.folder, go: (address) => go(parse(address)),
   toggle: (address, out) => change((off) => off.set(parse(address), out)),
   pull: (list) => change((off) => off.read(list)), ready: () => ready(), opened: () => pusher.close(),
 });
@@ -50,6 +50,7 @@ async function refresh() {
   try { now = await call("GET", "/api/state"); } catch (error) { $("memory").textContent = error.message; return; }
   $("standin").hidden = !now.stand_in;
   $("memory").textContent = `${size(now.available)} of memory free`;
+  if (S.tree && now.model && now.model.folder !== S.drawn) forget(); // another page opened another model
   const before = S.state, name = S.model?.folder;
   S.state = now.state === "running" ? "ready" : now.state;
   S.model = now.model;
@@ -75,7 +76,8 @@ async function refresh() {
 function forget() {
   finishMargin();
   sheet.close();
-  S.tree = S.off = null;
+  S.tree = S.off = S.part = null;
+  pushes.clear(); // what was asked of the neurons of this model says nothing about the next one
   S.past = [];
   S.push = [];
   finder.close();
@@ -90,6 +92,7 @@ function setTree(tree, pencil) {
     if (kept?.model === S.model.folder) { S.off.read(kept.off); S.push = kept.push ?? []; }
   }
   S.off.tree = S.tree = tree;
+  S.drawn = S.model.folder;
   $("sheet").hidden = $("readout").hidden = $("tools").hidden = false;
   $("address").placeholder = tree.layers[0].mlp === "experts" ? "L12.E37.N401 or L10-14.attn" : "L12.N401 or L10-14.attn";
   sheet.setTree(tree, S.off, pencil, S.push);
@@ -227,11 +230,20 @@ async function keepSet() {
 
 const bendWords = (ending) => (ending.startsWith("*") ? `times ${ending.slice(1)}` : ending.startsWith("=") ? `held at ${ending.slice(1)}` : ending);
 
+/** How far the words read from a neuron's weights can be believed. Measured by switching neurons off, on Qwen4 and on a small model:
+ *  the real change of all words went with these words by about 0 in the first half of the layers, and by 0.3 to 0.7 up to nine tenths. */
+function early(part) {
+  const depth = part.layers[0] / S.tree.layers.length;
+  return depth <= 0.5 ? "This early, these words say almost nothing about what it does." : depth <= 0.9 ? "Here these words tell only a part of what it does." : "";
+}
+
 const pushes = new Map();
 let asking;
 function tell(part, extra = "") {
   Object.assign(S, { part, extra });
-  const address = S.off.has(part) ? format(part) : where(part), out = S.off.has(part), within = !out && S.off.within(part), bend = !within && (out && bent(part) ? format(part).slice(where(part).length) || "closed" : !out && S.off.bentAt(part));
+  const route = part.kind === "route", bare = plain(part);
+  const out = !route && S.off.has(bare), within = !out && S.off.within(bare), bend = !out && !within && (route ? S.off.has(part) && "closed" : S.off.bentAt(bare));
+  const address = bend && S.off.has(part) ? format(part) : where(part);
   const second = h("p.second");
   fill($("readout"), 
     h("p", null, h("b.mono", null, address), h(`span.state${out || within || bend ? ".is-out" : ""}`, null, bend ? bendWords(bend) : out ? "out" : within ? `silent, ${within} is out` : "in place"), about(part, S.tree)), second);
@@ -240,7 +252,7 @@ function tell(part, extra = "") {
   if (!["neuron", "expertNeuron", "sharedNeuron"].includes(part.kind)) return;
   const show = (n) => {
     const words = (list) => list.slice(0, 6).map(([t]) => h("span.word", null, t.trim() || JSON.stringify(t)));
-    if (n.up?.length) second.append(h("span.faint", { title: n.note ?? "" }, "pushes towards "), ...words(n.up), h("span.faint", null, " away from "), ...words(n.down ?? []));
+    if (n.up?.length) second.append(h("span.faint", { title: n.note ?? "" }, "pushes towards "), ...words(n.up), h("span.faint", null, " away from "), ...words(n.down ?? []), early(part) ? h("span.faint", null, ` ${early(part)}`) : "");
     else second.append(h("span.faint", null, n.note ?? ""));
     const around = n.fired?.[0]?.around;
     if (around) second.append(h("span.faint", { title: "On a page of ordinary text." }, " fired most at "), h("span", null, `…${around[0].slice(-22)}`), h("b", null, around[1]), h("span", null, `${around[2].slice(0, 14)}…`));
@@ -288,7 +300,8 @@ $("goto").addEventListener("submit", (e) => {
   const parts = named();
   if (!parts.length) return;
   const out = !parts.every((p) => S.off.has(p));
-  change((off) => parts.forEach((p) => off.set(p, out)));
+  // a part that is out does not work twice as strong: bending it puts it back first
+  change((off) => parts.forEach((p) => { if (out && bent(p) && p.kind !== "route") off.set(plain(p), false); off.set(p, out); }));
   tell(parts[0]);
   $("address").select();
 });
@@ -297,7 +310,7 @@ $("more").addEventListener("click", () => {
   if (closeMenu()) return;
   const [part] = named();
   if (!part) return toast("Type an address first, or press a peg.");
-  const bend = (more) => () => { closeMenu(); const p = parse(where(part) + more); change((off) => { off.set(parse(where(part)), false); off.set(p, true); }); $("address").value = format(p); checkAddress(); tell(p); };
+  const bend = (more) => () => { closeMenu(); const p = parse(where(part) + more); change((off) => { off.set(plain(part), false); off.set(p, true); }); $("address").value = format(p); checkAddress(); tell(p); };
   const neuron = ["neuron", "expertNeuron", "sharedNeuron"].includes(part.kind);
   if (part.kind === "route") return toast("A choice of the router can only be closed.");
   openMenu($("more"), `${where(part)} stays, but`, [["works twice as strong", bend("*2")], ["works half as strong", bend("*0.5")], ["works the other way round", bend("*-1")],
@@ -323,7 +336,7 @@ async function run(body, sides, grow, told = {}) {
   drawBusy();
   let prompt = null;
   try {
-    for await (const e of events(body, abort.signal)) {
+    for await (const e of events({ ...body, folder: S.model.folder }, abort.signal)) {
       if (e.event === "error" && e.side && sides[e.side]) { Object.assign(sides[e.side], { end: "error", wrong: e.text }); grow(e.side); }
       else if (e.event === "parted") told.said = e.said;
       else if (e.event === "start") prompt = e.ids ?? null;
@@ -338,14 +351,31 @@ async function run(body, sides, grow, told = {}) {
   return { prompt, stopped: Boolean(busy.stopped) };
 }
 
-async function ask(question, note) {
+/** The turns that the model read before the question of a turn. */
+const before = (turn) => turn.before ?? (turn.goeson ? messagesFor(S.turns.slice(0, S.turns.indexOf(turn)), "", true).slice(0, -1) : []);
+
+/** Ask a kept question again in the way it was asked: the same parts, pushes, settings and talk before it. */
+function replay(kept, words) {
+  if (S.busy) return toast("The model is still answering.");
+  if (!S.tree) return toast("Open a model first.");
+  if (kept.model && kept.model !== S.model.name) words += ` It came from another model, ${kept.model}.`;
+  replace(kept.off, words, kept.push);
+  const warm = kept.settings?.temperature > 0 ? `Temperature ${kept.settings.temperature} and seed ${kept.settings.seed}, as then.` : undefined;
+  ask(kept.question, warm, { settings: kept.settings, before: kept.before ?? [] });
+}
+
+async function ask(question, note, kept) {
   question = question.trim();
-  if (!question || S.busy) return;
+  if (!question) return;
+  if (S.busy) return toast("The model is still answering.");
   if (S.state !== "ready") return toast(S.state === "loading" ? "The model is still loading." : "Open a model first.");
   finishMargin();
-  const off = S.off.list(), push = S.push, set = settings(), messages = messagesFor(S.turns, question, $("goeson").checked);
+  const off = S.off.list(), push = S.push, set = { ...settings(), ...kept?.settings }, goeson = $("goeson").checked;
+  const messages = kept ? [...kept.before, { role: "user", content: question }] : messagesFor(S.turns, question, goeson);
   const other = off.length + push.length > 0, both = other && $("compare").checked, fresh = () => ({ tokens: [], end: null });
   const turn = { question, note, off, push, settings: set, model: S.model.name, folder: S.model.folder };
+  if (kept) turn.before = kept.before;
+  else if (goeson) turn.goeson = true;
   if (both || !other) turn.normal = fresh();
   if (other) turn.changed = fresh();
   S.turns.push(turn);
@@ -464,18 +494,18 @@ async function look(turn, side, i, el) {
   try {
     S.busy = { stop: () => {} };
     drawBusy();
-    const seen = await call("POST", "/api/look", { tokens: [...turn.prompt, ...turn[side].tokens.map((t) => t.id)], position: turn.prompt.length + i, off: side === "changed" ? turn.off : [] });
+    const seen = await call("POST", "/api/look", { tokens: [...turn.prompt, ...turn[side].tokens.map((t) => t.id)], position: turn.prompt.length + i, off: side === "changed" ? turn.off : [], push: side === "changed" ? turn.push ?? [] : [], folder: turn.folder });
     finishMargin();
     el.classList.add("looked");
     let first = null; // the layer from which on the word stays the likeliest
-    for (const l of [...seen.layers].reverse()) { if (visible(l.top[0][0]) !== visible(seen.token)) break; first = l.n; }
+    for (const l of [...seen.layers].reverse()) { if (l.rank_of_token !== 0) break; first = l.n; } // by number: “Paris” with and without a space are two words
     const rows = new Map(seen.layers.map((l) => {
       const [text, p] = l.top[0];
       const change = `attention added ${(l.attn * 100).toFixed(0)}% of the size of what came in, feed-forward ${(l.mlp * 100).toFixed(0)}%`;
-      return [l.n, { text: visible(text), note: short(p), mark: l.n === first, faint: visible(text) !== visible(seen.token),
+      return [l.n, { text: visible(text), note: short(p), mark: l.n === first, faint: l.rank_of_token !== 0,
         title: `After layer ${l.n}: ${l.top.map(([t, q]) => `${visible(t)} ${short(q)}`).join(", ")}. “${visible(seen.token)}” is number ${number(l.rank_of_token + 1)} in its list. In this layer ${change}.` }];
     }));
-    sheet.margin({ title: `said after each layer, at “${visible(seen.token)}”`, close: finishMargin, rows });
+    sheet.margin({ title: `“${visible(seen.token)}” after each layer, ${side} model`, close: finishMargin, rows });
     S.marginPress = (n) => sheet.open(n);
     if (seen.note) toast(seen.note);
   } catch (error) { say(error); } finally { S.busy = null; drawBusy(); }
@@ -488,28 +518,29 @@ async function pullEach(kind) {
   const question = $("question").value.trim() || S.turns.at(-1)?.question || STARTERS[0].text;
   if (!ready()) return toast(S.busy ? "The model is still answering." : "Open the model first.");
   finishMargin();
-  const messages = messagesFor([], question, false), base = S.off.list(), set = { ...settings(), max_tokens: 14, thinking: false };
+  const messages = messagesFor([], question, false), base = S.off.list(), out = OffSet.from(S.tree, base), push = S.push, set = { ...settings(), max_tokens: 14, thinking: false };
   const rows = new Map();
   sheet.margin({ title: `“${question.slice(0, 40)}” without ${EACH[kind]}`, close: () => { S.busy?.stop(); finishMargin(); }, rows });
   S.each = true;
-  const one = async (off) => { const side = { tokens: [], end: null }; const { stopped } = await run({ messages, off, settings: { ...set, push: S.push } }, { normal: side, changed: side }, () => {}); return stopped ? null : side; };
+  S.marginPress = (n) => { if (S.busy || !rows.has(n)) return; const part = { kind, layers: [n, n] }; replace([...base, format(part)], `${format(part)} is out.`, push); ask(question); };
+  const one = async (off) => { const side = { tokens: [], end: null }; const { stopped } = await run({ messages, off, settings: { ...set, push } }, { normal: side, changed: side }, () => {}); return stopped ? null : side; };
   let normal, same = 0;
   try {
     normal = await one(base);
     for (const l of S.tree.layers) {
       if (!normal || !S.each) return;
       const part = { kind, layers: [l.n, l.n] };
-      if (S.off.has(part)) { rows.set(l.n, { text: "already out", faint: true }); sheet.marginRow(l.n); continue; }
+      if (out.has(part)) { rows.set(l.n, { text: "already out", faint: true }); sheet.marginRow(l.n); continue; }
       const side = await one([...base, format(part)]);
       if (!side || !S.each) return;
       const at = partedAt(normal.tokens, side.tokens), text = textOf(side).replace(/\s+/g, " ").trim();
+      if (side.wrong) { rows.set(l.n, { text: "(no words)", title: `Without ${format(part)}: ${side.wrong}` }); sheet.marginRow(l.n); continue; }
       if (at === null) same++;
       rows.set(l.n, at === null ? { text: "the same", faint: true, title: text } : { text: text || "(nothing)", mark: at === 0, title: `Without ${format(part)}: ${text}\nDiffers from token ${at + 1} on. Press to pull it out and ask in full.` });
       sheet.marginRow(l.n);
     }
     toast(`${same} of ${S.tree.layers.length} times the first ${set.max_tokens} tokens stayed the same.`);
   } catch (error) { say(error); }
-  S.marginPress = (n) => { const part = { kind, layers: [n, n] }; replace([...base, format(part)], `${format(part)} is out.`, S.push); ask(question); };
 }
 
 /** Close the small menu. Gives true when one was open. */
@@ -550,7 +581,8 @@ $("surprise").addEventListener("click", () => {
 
 const slim = (side) => side && { end: side.end, tokens: side.tokens.map(({ id, text, thinking }) => (thinking ? { id, text, thinking } : { id, text })) };
 async function saveChat() {
-  S.chat ??= `${new Date().toISOString()} ${S.turns[0].question.slice(0, 60)}`;
+  if (!S.turns.length) return; // a new talk was begun meanwhile
+  S.chat ??= `${new Date().toISOString()} ${cut(S.turns[0].question, 60)}`;
   const turns = S.turns.filter((t) => !t.error).map((t) => ({ ...t, normal: slim(t.normal), changed: slim(t.changed) }));
   try { await call("PUT", `/api/chats/${encodeURIComponent(S.chat)}`, { model: S.model?.name ?? "", turns }); sessionStorage.setItem("chat", S.chat); } catch (error) { say(error); }
 }
@@ -615,6 +647,7 @@ addEventListener("keydown", (e) => {
   if (act) { e.preventDefault(); act(); }
 });
 setInterval(() => { if (!document.hidden && !S.busy && S.state !== "loading") refresh(); }, 8000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden && !S.busy && S.state !== "loading") refresh(); });
 
 await refresh();
 drawPicker();

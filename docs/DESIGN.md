@@ -85,8 +85,8 @@ lab.anatomy()                              # the tree below
 lab.check(off)                             # the addresses in their normal form, ranges kept; AddressError names a bad one
 lab.run(messages, off, settings, emit, stop)   # one answer; emit gets the events below; stop is a threading.Event
 lab.compare(messages, off, settings, emit, stop)   # the normal and the changed model, one word each in turn
-lab.look(tokens, position, off)            # what each layer would have said at that place
-lab.find(kind, ...)                        # neurons: kind "text", "difference", "words"
+lab.look(tokens, position, off, push)      # what each layer would have said at that place, in the changed model
+lab.find(kind, off=, push=, ...)           # neurons: kind "text", "difference", "words"
 lab.neuron(address)                        # what is known of one neuron: the words that it pushes up and down
 ```
 

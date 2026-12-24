@@ -1,9 +1,13 @@
 """What a model needs in memory, what is free, and who holds the rest."""
 
+import fcntl
 import json
 import re
 import struct
 import subprocess
+import tempfile
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 GB = 1_000_000_000
@@ -37,6 +41,21 @@ def weights(folder: Path) -> int:
 
 def need(folder: Path) -> int:
     return int(weights(folder) + WORK)
+
+
+@contextmanager
+def turn(folder: Path) -> Iterator[None]:
+    """One load at a time on this machine, in whatever openqwen it runs. The memory is counted when the turn has come.
+
+    Without it two programs that load at the same moment both see the memory as free. The system takes the lock back when its
+    process ends, however it ends.
+    """
+    with (Path(tempfile.gettempdir()) / "openqwen-load.lock").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        needed, free = need(folder), available()
+        if needed > free:
+            raise MemoryError(refusal(needed, free, biggest()))
+        yield
 
 
 def available() -> int:

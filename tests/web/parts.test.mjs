@@ -5,7 +5,7 @@ import { about, format, parse, problem, read, tidy } from "../../openqwen/web/ad
 import { wrap } from "../../openqwen/web/card.js";
 import { inWords, OffSet, Ranges, sum } from "../../openqwen/web/off.js";
 import { beats, DARES, met, SEEN, surprise } from "../../openqwen/web/play.js";
-import { foreign, loops, messagesFor, nameFor, partedAt, verdict } from "../../openqwen/web/talk.js";
+import { differAt, foreign, loops, messagesFor, nameFor, partedAt, verdict } from "../../openqwen/web/talk.js";
 
 const layer = (n, more) => ({
   n, attention: n % 4 ? "linear" : "full", heads: n % 4 ? 32 : 16, mlp: "experts", neurons: 512, experts: 256,
@@ -205,4 +205,43 @@ test("a long word or a script without spaces is cut into lines", () => {
   assert.deepEqual(wrap(pen, "abcdefghij", 4, 9), ["abcd", "efgh", "ij"]);
   assert.deepEqual(wrap(pen, "a b c d e f", 3, 2), ["a b ", "c …"]);
   assert.deepEqual(wrap(pen, "", 7, 9), [""]);
+});
+
+test("two bends on one part are told as the core counts them", () => {
+  const off = OffSet.from(big, ["L1-3.mlp*2", "L2.mlp*3", "L5.S.N1-5=8", "L5.S.N3=2"]);
+  assert.equal(off.bentAt(parse("L2.mlp")), "*6");
+  assert.equal(off.bentAt(parse("L1.mlp")), "*2");
+  assert.equal(off.bentAt(parse("L5.S.N3")), "=2");
+  off.set(parse("L5.S.N1-5=9"), true); // the newest value must also be the last in the list: the core takes the last one
+  assert.equal(off.bentAt(parse("L5.S.N3")), "=9");
+  assert.deepEqual(off.list().slice(-2), ["L5.S.N3=2", "L5.S.N1-5=9"]);
+  assert.equal(OffSet.from(big, ["L5.E9.route"]).within(parse("L5.E9.N3")), "L5.E9.route");
+});
+
+test("a bend that the core would refuse is refused at once", () => {
+  assert.match(problem(parse("L1-4.ple*2"), big), /Layer 1 has no ple/);
+  assert.match(problem(parse("L1-4.attn.H0-31*2"), big), /Layer 4 has no attn.H0-31/);
+  assert.match(problem(parse("L1.mlp*2000000"), big), /too large/);
+  assert.match(problem(parse("norm.final*0.0000001"), big), /too small/);
+  assert.equal(problem(parse("L1-4.attn.H0-15*2"), big), null);
+});
+
+test("an answer that was broken off is not called a difference", () => {
+  const cut = (n, end) => ({ tokens: side("a b c d").tokens.slice(0, n), end });
+  const v = (a, b) => verdict({ normal: a, changed: b });
+  assert.equal(v(cut(3, "stopped"), cut(2, "stopped")), "The same, word for word, as far as both went.");
+  assert.equal(v(cut(4, "stop"), cut(2, "error")), "The same, word for word, until the numbers grew too large.");
+  assert.match(v(cut(4, "stop"), cut(2, "stop")), /same for 2 tokens, then the changed model stopped/);
+  assert.match(v(side("a b c", "stopped"), side("a x", "stopped")), /“b” became “x”/);
+  assert.equal(differAt(cut(3, "stopped"), cut(2, "stopped")), null);
+});
+
+test("a name is never cut through a letter", () => {
+  const name = nameFor({ changed: side("\u{1F600}".repeat(80)) });
+  assert.equal([...name].length, 60);
+  assert.doesNotThrow(() => encodeURIComponent(name));
+});
+
+test("a turn that failed is not part of the talk", () => {
+  assert.equal(messagesFor([{ question: "q", error: "x", normal: side("half") }], "r", true).length, 1);
 });

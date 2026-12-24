@@ -1,7 +1,7 @@
 // How one question and its answers look on the page.
 
 import { fill, h } from "./dom.js";
-import { partedAt, verdict } from "./talk.js";
+import { differAt, verdict } from "./talk.js";
 
 export const some = (off, n = 3) => (off.length <= n ? off.join(", ") : `${off.slice(0, n).join(", ")} and ${off.length - n} more`);
 
@@ -79,7 +79,7 @@ export class TurnView {
   /** Show where the two answers part. */
   mark() {
     const { normal, changed } = this.turn;
-    const at = partedAt(normal.tokens, changed.tokens);
+    const at = differAt(normal, changed);
     if (at === null || at === this.marked || (at >= changed.tokens.length && !changed.end) || (at >= normal.tokens.length && !normal.end)) return;
     this.marked = at;
     for (const side of ["normal", "changed"]) {
