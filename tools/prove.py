@@ -16,7 +16,8 @@ from openqwen.load import load
 from openqwen.points import Points
 
 TEXT = "A ship left the harbour at dawn with nine sailors, two goats and a clock that ran backwards. "
-SHAPES = [(300, 300), (300, 64), (5, 5), (1, 1)]  # tokens of the prompt, tokens in one block
+# Tokens of the prompt, tokens in one block. Qwen4's attention leaves words out only after 2,048 tokens: the first shape is for that.
+SHAPES = [(2300, 512), (300, 300), (300, 64), (5, 5), (1, 1)]
 
 
 class Proof:
@@ -25,19 +26,22 @@ class Proof:
         self.lab = load(folder)
         self.model = self.lab.language_model
         self.points = self.lab.points
-        self.ids = self.lab.tokenizer.encode(TEXT * 20)
+        self.ids = self.lab.tokenizer.encode(TEXT * 150)
         self.failed = 0
         print(f"loaded in {time.perf_counter() - start:.1f} s, {mx.get_active_memory() / 1e9:.1f} GB")
 
     def scores(self, prompt=300, block=300, words=12, off=(), pairs=()):
-        """The scores at every place of a prompt and of some words after it, which are read one by one with the cache."""
+        """The scores at every place of a prompt and of some words after it, which are read one by one with the cache.
+
+        Of a long prompt only the scores after each block: all of them would need gigabytes.
+        """
         self.model._position_ids = self.model._rope_deltas = None
         cache, out = self.model.make_cache(), []
         blocks = [self.ids[i : min(i + block, prompt)] for i in range(0, prompt, block)]
         blocks += [[i] for i in self.ids[prompt : prompt + words]]
         with self.points.listening(*self.lab.listeners(list(off)), *pairs):
             for ids in blocks:
-                out.append(self.model(mx.array([ids]), cache=cache).logits)
+                out.append(self.model(mx.array([ids]), cache=cache, logits_to_keep=1 if prompt > 300 else 0).logits)
                 mx.eval(out[-1], [c.state for c in cache])
         return mx.concatenate(out, axis=1).astype(mx.float32)
 
