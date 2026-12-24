@@ -149,7 +149,9 @@ class ExpertsTap(Tap):
         step = 1 if x.shape[1] <= DECODE_BLOCK_SIZE else x.shape[1]
         cuts = [slice(i, i + step) for i in range(0, x.shape[1], step)]
         blocks = [self.fire(switch, x[:, cut], chosen[:, cut]) for cut in cuts]
-        value = mx.concatenate([unsort(inside, back, chosen[:, cut].shape) for cut, (inside, _, back) in zip(cuts, blocks)], axis=1)
+        value = mx.concatenate(
+            [unsort(inside, back, chosen[:, cut].shape) for cut, (inside, _, back) in zip(cuts, blocks)], axis=1
+        )
         new = self.at("experts", value, experts=chosen, scores=self.scores(chosen))
         out = []
         for cut, (inside, numbers, back) in zip(cuts, blocks):
@@ -269,7 +271,10 @@ _one_token = TappedOneToken()
 
 
 class Points:
-    """The points of one loaded language model (mlx-vlm's `LanguageModel`, not the model with the picture part)."""
+    """The points of one loaded language model (mlx-vlm's `LanguageModel`, not the model with the picture part).
+
+    They belong to the modules that are there now. Whoever puts another module in a place makes new Points.
+    """
 
     def __init__(self, language_model):
         self.model = language_model
@@ -331,7 +336,11 @@ class Points:
             self._add(f"L{n}.route", route)
             self._add(f"L{n}.experts", (mlp.switch_mlp, partial(ExpertsTap, self, n, mlp)), route)
             shared = partial(NeuronsTap, self, n, mlp, True)
-            sizes = {"neurons": down_width(mlp.switch_mlp), "experts": mlp.num_experts, "shared": down_width(mlp.shared_expert)}
+            sizes = {
+                "neurons": down_width(mlp.switch_mlp),
+                "experts": mlp.num_experts,
+                "shared": down_width(mlp.shared_expert),
+            }
             self._add(f"L{n}.shared", (mlp.shared_expert.down_proj, shared), mlp_spots[0])
         else:
             sizes = {"neurons": down_width(mlp), "experts": 0, "shared": 0}
