@@ -10,7 +10,6 @@ from pathlib import Path
 
 from openqwen import memory
 
-
 CACHE = 1 << 30  # bytes that MLX may keep for its next arrays. Without a limit it kept more than twice what a search needed.
 
 
