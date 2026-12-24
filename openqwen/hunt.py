@@ -42,9 +42,12 @@ OTHERS = [
 OTHER_LENGTH = 12  # tokens of the answers to the other questions
 CHECKED = 48  # tokens of the new answer, at least, in which the word must not come
 SURE = 0.5  # how far above the next word a word must be: a talk rounds in 16 bits
-POOL = 48  # parts really tried out in one step
-STEPS = (1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48)
-MOST = 128  # a larger set is no find
+POOL = 48  # parts really tried out one by one in one step
+RESERVE = 256  # parts behind them, in the order of their slopes, for a word that many parts hold up
+STEPS = (1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256)
+MOST = 768  # a larger set on the way is given up
+GROUPS = 32  # a large set is put back in so many groups first
+PATIENCE = 2  # steps that may bring nothing
 LOUD = 4.0
 ROUNDS = 10
 CARES = 3  # how often the hunt starts again to leave more alone
@@ -347,7 +350,7 @@ class Hunt:
         self.goals = len(goals)
         self.trial = Trial(self.inside, [*goals, *keeps], tuple(self.off))
         self.careful = len(keeps)
-        parts, last = list(parts), None
+        parts, best, idle = list(parts), None, 0
         while True:
             looks = self.tryout([parts])
             if looks is None:
@@ -355,9 +358,10 @@ class Hunt:
             if self.met(looks[0]):
                 return self.shrink(parts)
             lack = self.lack(looks[0])
-            if (last is not None and lack >= last - 1e-3) or len(parts) >= MOST:
+            idle = 0 if best is None or lack < best - 1e-3 else idle + 1
+            if idle > PATIENCE or len(parts) >= MOST:
                 return None
-            last = lack
+            best = lack if best is None else min(best, lack)
             if (grown := self.grow(parts, looks[0])) is None:
                 return None
             parts = grown
@@ -389,6 +393,7 @@ class Hunt:
         if found is None:
             return None
         pool = self.pool(found, {(p.kind, p.layer, p.group, p.n) for p in parts})
+        pool, reserve = pool[:POOL], pool[POOL:]
         tried = self.tryout([[*parts, p] for p in pool])
         if tried is None:
             return None
@@ -397,7 +402,7 @@ class Hunt:
             for new in tried
         ]
         order = sorted(range(len(pool)), key=lambda i: -worth[i])
-        return [pool[i] for i in order if worth[i] > 0]
+        return [pool[i] for i in order if worth[i] > 0] + reserve
 
     def pool(self, found, taken):
         heads, neurons = found
@@ -409,7 +414,7 @@ class Hunt:
             worth = goal + np.minimum(keep, 0).sum(axis=0)
             loud = (1 - LOUD) * goal + np.minimum((1 - LOUD) * keep, 0).sum(axis=0) if self.to else worth
             best = np.maximum(worth, loud)
-            for i in np.argsort(-best)[:POOL]:
+            for i in np.argsort(-best)[: POOL + RESERVE]:
                 if best[i] > 0:
                     rows.append((float(best[i]), make(int(i), LOUD if loud[i] > worth[i] else 0.0)))
 
@@ -426,7 +431,7 @@ class Hunt:
                     add(table, lambda i, f: Part("neuron", n, group, i, dense, f))
         rows.sort(key=lambda row: -row[0])
         rows = [part for _, part in rows if (part.kind, part.layer, part.group, part.n) not in taken]
-        return rows[:POOL]
+        return rows[: POOL + RESERVE]
 
     def shrink(self, parts):
         """Put back all that can be put back, then try to do the work of two parts with one."""
@@ -451,24 +456,30 @@ class Hunt:
         return parts
 
     def put_back(self, parts):
+        size = -(-len(parts) // GROUPS)
         while len(parts) > 1:
-            tried = self.tryout([[p for p in parts if p != part] for part in parts])
+            groups = [parts[i : i + size] for i in range(0, len(parts), size)]
+            tried = self.tryout([[p for p in parts if p not in group] for group in groups])
             if tried is None:
                 return parts
-            free = [i for i in range(len(parts)) if self.met(tried[i])]
-            if not free:
-                return parts
+            free = [i for i in range(len(groups)) if self.met(tried[i])]
             free.sort(key=lambda i: -min(look.margin for look in tried[i]))
-            sizes = [k for k in STEPS if k < len(parts) and k <= len(free)]
-            rows = [[p for i, p in enumerate(parts) if i not in free[:k]] for k in sizes]
+            rows = []
+            for k in (k for k in STEPS if k < len(groups) and k <= len(free)):
+                gone = {p for i in free[:k] for p in groups[i]}
+                rows.append([p for p in parts if p not in gone])
             tried = self.tryout(rows)
             if tried is None:
                 return parts
             # One set can come out a little otherwise in another batch, so none of the rows may hold.
             row = next((row for row, looks in zip(rows[::-1], tried[::-1]) if self.met(looks)), None)
-            if row is None:
+            if row is not None:
+                parts = row
+                size = min(size, -(-len(parts) // GROUPS))
+            elif size > 1:
+                size = -(-size // 2)
+            else:
                 return parts
-            parts = row
         return parts
 
     def tryout(self, sets):

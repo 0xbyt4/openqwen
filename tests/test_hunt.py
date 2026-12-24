@@ -4,6 +4,7 @@ import json
 import tempfile
 import threading
 import unittest
+from unittest import mock
 
 import tests.tiny as tiny
 from openqwen.address import AddressError
@@ -25,9 +26,16 @@ class HuntTest(unittest.TestCase):
             cls.tokenizer = AutoTokenizer.from_pretrained(folder)
         cls.lab = Lab("tiny", tiny.qwen35_experts(), cls.tokenizer, set())
 
+    def setUp(self):
+        # Fewer tries and other questions than in life: the way is the same, and the suite stays short.
+        for name, value in {"POOL": 10, "RESERVE": 40, "OTHERS": [], "CHECKED": 16}.items():
+            patch = mock.patch(f"openqwen.hunt.{name}", value)
+            patch.start()
+            self.addCleanup(patch.stop)
+
     def answer(self, off=(), lab=None):
         events = []
-        (lab or self.lab).run(ASK, list(off), {"max_tokens": 48}, events.append, threading.Event())
+        (lab or self.lab).run(ASK, list(off), {"max_tokens": 16}, events.append, threading.Event())
         return "".join(e.get("text", "") for e in events)
 
     def hunt(self, word, off=(), lab=None, stop=None, **settings):
