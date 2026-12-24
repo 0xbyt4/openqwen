@@ -7,6 +7,7 @@ from pathlib import Path
 
 import mlx.core as mx
 
+from openqwen import places, tables
 from openqwen.points import Points
 from openqwen.switches import Switches
 
@@ -80,13 +81,13 @@ def load(folder):
     folder = Path(folder).expanduser()
     config = _config(folder)
     try:
-        with _mlx_lm_layout():
+        with _mlx_lm_layout(), tables.on_disk(folder, config):
             whole = load_model(folder, lazy=True)
         tokenizer = AutoTokenizer.from_pretrained(folder, local_files_only=True, trust_remote_code=False)
     except (OSError, ValueError, KeyError, TypeError, RuntimeError) as error:
-        raise LoadError(f"{folder.name} could not be loaded: {str(error).strip().split(chr(10))[0]}") from error
+        raise LoadError(f"{places.name(folder)} could not be loaded: {str(error).strip().split(chr(10))[0]}") from error
     if not tokenizer.chat_template:
-        raise LoadError(f"{folder.name} has no chat template, so it cannot hold a conversation.")
+        raise LoadError(f"{places.name(folder)} has no chat template, so it cannot hold a conversation.")
     model = whole.language_model
     if mx.default_device() == mx.gpu:  # as mlx-vlm does while it answers: the weights stay where the GPU reaches them
         mx.set_wired_limit(mx.device_info()["max_recommended_working_set_size"])
@@ -98,20 +99,18 @@ def _config(folder):
     try:
         config = json.loads((folder / "config.json").read_text())
     except (OSError, ValueError) as error:
-        raise LoadError(f"{folder.name} is not a model folder: it has no readable config.json.") from error
+        raise LoadError(f"{places.name(folder)} is not a model folder: it has no readable config.json.") from error
     kind = config.get("model_type")
     if kind not in TYPES:
-        raise LoadError(f"openqwen cannot open a model of the type {kind}. It knows {', '.join(TYPES)}.")
+        raise LoadError(f"openqwen cannot open a model of the type {kind}. It opens Qwen3.5 and Qwen4 ({', '.join(TYPES)}).")
     if not any(folder.glob("*.safetensors")):
-        raise LoadError(f"{folder.name} has a config.json but no weights (*.safetensors).")
-    index = folder / "model.safetensors.index.json"
-    if index.exists() and not (config.get("text_config") or {}).get("ple_storage"):
-        names = json.loads(index.read_text()).get("weight_map", {})
-        if any(name.startswith("model.layers.") and ".ngram_embedding." in name for name in names):
-            raise LoadError(
-                f"{folder.name} keeps its n-gram tables inside the weight files. openqwen reads them from the disk while "
-                "the model runs and needs a ple-store.json that says where they are."
-            )
+        raise LoadError(f"{places.name(folder)} has a config.json but no weights (*.safetensors).")
+    if problem := places.broken(folder):
+        raise LoadError(problem)
+    try:
+        tables.manifest(folder, config)
+    except tables.TableError as error:
+        raise LoadError(str(error)) from error
     return config
 
 
@@ -138,7 +137,8 @@ def _mlx_lm_layout():
     from mlx_vlm.models.qwen4_exp import ple_storage
     from mlx_vlm.models.qwen4_exp.qwen4_exp import Model
 
-    ple_storage._QUANTIZATION_LAYOUTS.setdefault((4, 64, "affine"), ple_storage._AFFINE_TENSORS)
+    for bits in (2, 3, 4, 5, 6, 8):  # mlx-lm's groups of 64: the library's reader can do them, its list names only 32
+        ple_storage._QUANTIZATION_LAYOUTS.setdefault((bits, 64, "affine"), ple_storage._AFFINE_TENSORS)
     library = Model.sanitize
 
     def sanitize(model, weights):

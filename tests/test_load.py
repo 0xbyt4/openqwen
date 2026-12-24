@@ -25,8 +25,8 @@ def write_tokenizer(folder):
     tokenizer.save_pretrained(folder)
 
 
-def write_qwen4(folder):
-    """Writes the files and returns the same model, made in memory without them."""
+def write_qwen4(folder, bits=4):
+    """Writes the files and returns the same model, made in memory without them. `bits` is for the n-gram tables."""
     changes = {"ple_embed_dim": 256}
     model = tiny.qwen4(bits=4, **changes)
     weights = {}
@@ -46,9 +46,9 @@ def write_qwen4(folder):
     width = table.ngram_embedding.dims
     heads, rows = {}, []
     for i, size in enumerate(sizes):
-        packed = mx.quantize(mx.random.normal((size, width)).astype(mx.bfloat16), group_size=64, bits=4)
+        packed = mx.quantize(mx.random.normal((size, width)).astype(mx.bfloat16), group_size=64, bits=bits)
         heads.update({f"{i}.{part}": value for part, value in zip(("weight", "scales", "biases"), packed)})
-        rows.append(mx.dequantize(*packed, group_size=64, bits=4))
+        rows.append(mx.dequantize(*packed, group_size=64, bits=bits))
     padded = sum(table.ngram_embedding.shard_sizes)
     rows = mx.concatenate([*rows, mx.zeros((padded - sum(sizes), width), rows[0].dtype)])
     for i, shard in enumerate(table.ngram_embedding.shards):
@@ -85,7 +85,7 @@ def write_qwen4(folder):
         "layout": "safetensors_ranges",
         "row_width": width,
         "row_count": padded,
-        "quantization": {"bits": 4, "group_size": 64, "mode": "affine"},
+        "quantization": {"bits": bits, "group_size": 64, "mode": "affine"},
         "shards": shards,
     }
     (folder / "ple-store.json").write_text(json.dumps(store))
@@ -135,10 +135,6 @@ class LoadTest(unittest.TestCase):
         self.refuse("no weights")
         mx.save_safetensors(str(self.folder / "model.safetensors"), {"x": mx.zeros(1)})
         self.refuse("tiny-qwen4 could not be loaded")
-        self.write({"model_type": "qwen4_moe", "text_config": {}})
-        name = "model.layers.1.ple.ple_embedding.ngram_embedding.0.weight"
-        (self.folder / "model.safetensors.index.json").write_text(json.dumps({"weight_map": {name: "x"}}))
-        self.refuse("ple-store.json")
 
     def write(self, config):
         (self.folder / "config.json").write_text(json.dumps(config))
