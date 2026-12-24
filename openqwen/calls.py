@@ -46,8 +46,8 @@ def make(lab, folder, emit, stop):
             break
         read(inside, folder, names, text)
         done += 1
-        emit({"event": "progress", "done": done, "of": of, "seconds": round(time.perf_counter() - start, 1)})
-    emit({"event": "end", "reason": "stop" if done == of else "stopped", "done": done, "of": of})
+        emit({"event": "progress", "read": done, "of": of, "seconds": round(time.perf_counter() - start, 1)})
+    emit({"event": "end", "reason": "stop" if done == of else "stopped", "read": done, "of": of})
 
 
 def read(inside, folder, names, text):

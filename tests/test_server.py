@@ -33,8 +33,8 @@ class Client:
         link.close()
         return reply.status, data
 
-    def events(self, body):
-        link, reply = self.open("POST", "/api/run", body)
+    def events(self, body, path="/api/run"):
+        link, reply = self.open("POST", path, body)
         with reply:
             text = reply.read().decode()
         link.close()
@@ -195,6 +195,29 @@ class Work(WithServer):
             self.assertTrue(found)
             self.assertEqual(self.web.call("GET", f"/api/neuron/{found[0]['address']}")[0], 200)
         self.assertEqual(self.web.call("GET", "/api/neuron/L99.N1")[0], 400)
+
+    def test_the_map_of_the_experts_is_made_once_and_read_while_the_model_works(self) -> None:
+        self.load()
+        self.assertEqual(self.web.call("GET", "/api/experts"), (200, {"made": False, "read": 0, "of": 90}))
+        self.assertEqual(self.web.call("GET", "/api/experts/L3.E7")[0], 404)
+        for path, body, last in (("map", {}, "end"), ("weigh", {"group": "code"}, "weighed")):
+            told = self.web.events(body, f"/api/experts/{path}")
+            self.assertIn(last, [e["event"] for e in told], told[-1])
+        status, seen = self.web.call("GET", "/api/experts")
+        self.assertEqual((status, seen["made"], len(seen["calls"])), (200, True, 10240))
+        code = seen["groups"][0]
+        self.assertEqual(code["weighed"]["members"], len(code["members"]))
+        layer, expert = divmod(code["members"][0], 256)
+        status, face = self.web.call("GET", f"/api/experts/L{layer + 1}.E{expert}")
+        self.assertIn("code", [g["key"] for g in face["groups"]])
+        self.assertIn("error", [e["event"] for e in self.web.events({"group": "cats"}, "/api/experts/weigh")])
+
+    def test_the_called_experts_come_only_when_asked_for(self) -> None:
+        self.load()
+        for calls in (False, True):
+            events = self.web.events({"messages": ASK, "settings": {"calls": calls}, "off": []})
+            told = [len(e.get("calls", [])) for e in events if e["event"] == "token"]
+            self.assertEqual(set(told), {320 if calls else 0})
 
     def test_what_is_kept_comes_back(self) -> None:
         name = "../a <b>name</b>/ü"

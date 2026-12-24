@@ -121,7 +121,7 @@ class Planted(unittest.TestCase):
         stop = threading.Event()
 
         def stop_soon(event):
-            if event["done"] == 45:
+            if event["read"] == 45:
                 stop.set()
 
         self.assertIsNone(self.map.weigh("code", loss(1.0), stop_soon, stop))
@@ -171,10 +171,10 @@ class OnAModel(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as folder:
             calls.make(look, folder, emit, stop)
-            self.assertEqual(seen[-1], {"event": "end", "reason": "stopped", "done": 3, "of": 90})
+            self.assertEqual(seen[-1], {"event": "end", "reason": "stopped", "read": 3, "of": 90})
             seen.clear()
             calls.make(look, folder, seen.append, None)
-            self.assertEqual((seen[0]["done"], len(seen), seen[-1]["reason"]), (4, 88, "stop"))
+            self.assertEqual((seen[0]["read"], len(seen), seen[-1]["reason"]), (4, 88, "stop"))
             found = atlas.Map(folder)
             self.assertEqual((found.layers, found.count, found.chosen), ([1, 2, 3, 4, 5], 6, 3))
             events = []

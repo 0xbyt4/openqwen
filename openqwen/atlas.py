@@ -437,7 +437,7 @@ class Map:
                     if stop is not None and stop.is_set():
                         return None
                     rows.append(np.asarray(loss(text, off), np.float32))
-                    emit({"event": "progress", "done": n * len(told) + len(rows), "of": len(sets) * len(told)})
+                    emit({"event": "progress", "read": n * len(told) + len(rows), "of": len(sets) * len(told)})
                 _replace(path, lambda file, rows=rows: np.savez_compressed(file, *rows))
             with np.load(path) as file:
                 measured[name] = [file[f"arr_{i}"] for i in range(len(told))]
@@ -517,7 +517,8 @@ def verdict(count, own, rest):
         return f"{np.exp(-harder):.2f} times"
 
     def span(values):
-        return f"{np.exp(-max(values)):.2f} to {np.exp(-min(values)):.2f} times"
+        low, high = f"{np.exp(-max(values)):.2f}", f"{np.exp(-min(values)):.2f}"
+        return f"{low} times" if low == high else f"{low} to {high} times"
 
     what = own["name"]
     who = f"these {count:,} experts" if count > 1 else "this expert"

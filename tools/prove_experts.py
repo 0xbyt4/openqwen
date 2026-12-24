@@ -7,11 +7,14 @@ Results go to `experts-proof.txt` beside the map, line by line. With `--data ~/.
 """
 
 import argparse
+import sys
 import time
 from pathlib import Path
 
 import mlx.core as mx
 import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 
 def main():
@@ -43,7 +46,7 @@ def main():
     tell(f"loaded in {time.time() - start:.1f} s, {mx.get_active_memory() / 1e9:.1f} GB")
     start, last = time.time(), {}
     calls.make(lab, folder, last.update, None)
-    tell(f"map: {last['done']} of {last['of']} texts in {folder}, {time.time() - start:.1f} s, peak {mx.get_peak_memory() / 1e9:.1f} GB")
+    tell(f"map: {last['read']} of {last['of']} texts in {folder}, {time.time() - start:.1f} s, peak {mx.get_peak_memory() / 1e9:.1f} GB")
     start = time.time()
     found = atlas.Map(folder)
     seen = found.overview()
