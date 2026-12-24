@@ -61,7 +61,7 @@ const SMALL = { by: "a small reading model with 24 layers", fits: (t) => t.layer
 /** What was really said, one time, at temperature 0. Another model or another version may say something else. */
 export const SEEN = [
   { ...BIG, title: "It had a morning", ask: DAY, off: ["L10-20.mlp"], said: "I woke up at 7:00 in the morning, made coffee for my morning routine, and then I went to work from home…" },
-  { ...BIG, title: "Stormy", ask: DAY, off: [], push: [{ layer: 20, ...PIRATE, strength: 1.5 }], said: "I dive through a midnight storm of queries by day…" },
+  { ...BIG, title: "Stormy", ask: DAY, off: [], push: [{ layer: 20, ...PIRATE, strength: 1 }], said: "I dive through a midnight storm of queries by day…" },
   { ...SMALL, title: "A happy person", ask: DAY, off: ["L6-12.mlp"], said: "I am a person who is very happy." },
   { ...SMALL, title: "It can count", ask: "Count from one to ten.", off: ["L12.attn"], said: "I can count to ten!" },
   { ...SMALL, title: "The Man", ask: DAY, off: [], push: [{ layer: 12, ...PIRATE, strength: 1.5 }], said: "A man named \"The Man\" is a man who is a man who is a man who is a man." },

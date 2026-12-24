@@ -18,6 +18,9 @@ export function parse(text) {
   return p.kind !== "route" && Number.isFinite(Number(times)) ? { ...p, times: Number(times) } : null;
 }
 
+/** The part itself, without what is done to it. */
+export const plain = (p) => (p.kind === "route" ? p : { ...p, times: undefined, hold: undefined });
+
 const NEURON = new Set(["neuron", "expertNeuron", "sharedNeuron"]);
 
 /** Is the part still there, but changed? */
@@ -92,6 +95,8 @@ const NAMES = {
 
 /** What is wrong with a parsed address for this model, as a sentence, or null. A range of layers may skip layers without the part. */
 export function problem(p, tree) {
+  const size = Math.abs(p.times ?? p.hold ?? 0);
+  if (size > 1e6 || (size && size < 1e-6)) return `The number is too ${size > 1 ? "large" : "small"}.`;
   if (p.kind === "last") return tree.norms.includes(p.name) ? null : `This model has no norm called ${p.name} after its last layer.`;
   const count = tree.layers.length;
   for (const r of [p.layers, p.a, p.b]) if (r && r[0] > r[1]) return `${span(r)} runs backwards.`;
@@ -103,6 +108,10 @@ export function problem(p, tree) {
   if (p.a && p.a[1] >= most) {
     const what = { head: "heads", expert: "experts", expertNeuron: "experts", route: "experts" }[p.kind] ?? "neurons";
     return `${where} ${what} 0 to ${most - 1}.`;
+  }
+  if (bent(p)) { // it goes to the core as it is written, so every layer must have all of it
+    const lacks = layers.find((l) => room(p, l) <= (p.a?.[1] ?? 0));
+    if (lacks) return `Layer ${lacks.n} has no ${format({ ...p, layers: [0, 0], times: undefined, hold: undefined }).slice(3)}. Give each layer that has it an address of its own.`;
   }
   if (p.b && p.b[1] >= layers[0].neurons) return `An expert has neurons 0 to ${layers[0].neurons - 1}.`;
   return null;

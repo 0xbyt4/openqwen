@@ -66,7 +66,10 @@ export class OffSet {
   /** Pull a part out, or put it back. Layers of the range that have no such part are passed over. */
   set(p, out) {
     this.known = null;
-    if (bent(p)) return void this.bends[out ? "set" : "delete"](where(p), p);
+    if (bent(p)) {
+      this.bends.delete(where(p)); // so that the newest stands last: of two held values the last one counts
+      return void (out && this.bends.set(where(p), p));
+    }
     this.bends.delete(where(p));
     if (p.kind === "last") return void this.last[out ? "add" : "delete"](p.name);
     for (let n = p.layers[0]; n <= p.layers[1]; n++) {
@@ -90,15 +93,19 @@ export class OffSet {
     }
   }
 
-  /** How a part is bent, as an ending such as "*2", or null. */
+  /** How a part is bent, as an ending such as "*2", or null. Of several bends on it the factors multiply, and a held value wins. */
   bentAt(p) {
     if (!this.bends.size) return null;
     const over = (mine, asked) => !mine || (asked && mine[0] <= asked[0] && asked[1] <= mine[1]);
+    let times = null, hold = null;
     for (const b of this.bends.values()) {
       const same = b.kind === p.kind || (b.kind === "route" && p.kind === "expert");
-      if (same && b.name === p.name && over(b.layers, p.layers) && over(b.a, p.a) && over(b.b, p.b)) return format(b).slice(where(b).length) || "closed to the router";
+      if (!same || b.name !== p.name || !over(b.layers, p.layers) || !over(b.a, p.a) || !over(b.b, p.b)) continue;
+      if (b.kind === "route") return "closed to the router";
+      if (b.hold !== undefined) hold = b.hold;
+      else times = (times ?? 1) * b.times;
     }
-    return null;
+    return hold !== null ? `=${hold}` : times !== null ? `*${Number(times.toPrecision(12))}` : null;
   }
 
   /** Is this very part out, all of it? For a bent address: is it bent in this very way? */
@@ -127,9 +134,10 @@ export class OffSet {
     const n = p.layers[0], mine = this.layers[n - 1];
     if (mine.flags.has("layer")) return `L${n}`;
     if (p.kind === "head" && mine.flags.has("attn")) return `L${n}.attn`;
-    const inside = ["expert", "expertNeuron", "shared", "sharedNeuron", "neuron"].includes(p.kind);
+    const inside = ["expert", "expertNeuron", "shared", "sharedNeuron", "neuron", "route"].includes(p.kind);
     if (inside && mine.flags.has("mlp")) return `L${n}.mlp`;
     if (p.kind === "expertNeuron" && mine.experts.has(p.a[0])) return `L${n}.E${p.a[0]}`;
+    if (p.kind === "expertNeuron" && this.bentAt({ kind: "expert", layers: [n, n], a: [p.a[0], p.a[0]] }) === "closed to the router") return `L${n}.E${p.a[0]}.route`;
     if (p.kind === "sharedNeuron" && mine.flags.has("shared")) return `L${n}.S`;
     return null;
   }

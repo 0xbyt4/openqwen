@@ -12,12 +12,15 @@ can listen at one point: they are asked in order, each gets what the one before 
 
 Values, for B rows of T tokens:
 
+    words                  (B, T)                       the tokens of this step, only to read. start = tokens in the cache before them
     L12.in, L12.out        (B, T, streams * hidden)     about of .out: before = what came in
+    L12.attn.in            (B, T, hidden)               what goes into the attention, after the norm (or the mixer) before it
     L12.attn.heads         (B, T, heads, width)
     L12.attn.out           (B, T, hidden)               gates = (B, T, streams), only in a model with streams
     L12.mlp.out            (B, T, hidden)               gates, the same
     L12.ple.out            (B, T, streams * hidden)
     L12.route              (B, T, experts)              the scores before softmax
+    L12.chosen             (B, T, chosen)               the numbers of the experts that the router calls; for reading only
     L12.experts            (B, T, chosen, neurons)      experts = their numbers, scores = their weights, both (B, T, chosen)
     L12.shared             (B, T, neurons)              scale = (B, T, 1), the factor on the shared expert's output
     L12.neurons            (B, T, neurons)
@@ -73,6 +76,16 @@ class Tap:
         return self.points.seen.setdefault(self.n, {})
 
 
+class WordsTap(Tap):
+    """The whole model: what it is given, before anything else is asked."""
+
+    def around(self, inner, ids, *args, **kwargs):
+        cache = kwargs.get("cache", args[2] if len(args) > 2 else None)
+        first = self.points.model.model.fa_idx  # the library, too, reads the place in the text from this layer
+        self.at("words", ids, start=0 if cache is None else int(cache[first].offset))
+        return inner(ids, *args, **kwargs)
+
+
 class LayerTap(Tap):
     def around(self, inner, x, *args, **kwargs):
         x = self.at("in", x)
@@ -89,6 +102,8 @@ class PartTap(Tap):
     def around(self, inner, x, *args, **kwargs):
         if self.part == "mlp":
             self.seen["mlp_in"] = x
+        elif self.part == "attn":
+            x = self.at("attn.in", x)
         gates = self.seen.get("gates") if self.part != "ple" else None
         about = {} if gates is None else {"gates": gates}
         return self.at(f"{self.part}.out", inner(x, *args, **kwargs), **about)
@@ -134,6 +149,14 @@ class RouteTap(Tap):
         scores = self.at("route", inner(x))
         self.seen["route"] = scores
         return scores
+
+
+class ChosenTap(Tap):
+    """Who is called, and nothing else: the library computes the experts, so listening here costs next to nothing."""
+
+    def around(self, inner, x, chosen):
+        self.at("chosen", chosen)
+        return inner(x, chosen)
 
 
 class ExpertsTap(Tap):
@@ -285,6 +308,7 @@ class Points:
         self.listeners = {}
         self._tapped = []
         self._spots = {}  # point -> [(module, make its tap)]
+        self._add("words", (language_model, partial(WordsTap, self, None)))
         for n, layer in enumerate(language_model.model.layers, start=1):
             self._add_layer(n, layer)
         end = getattr(language_model.model, "norm", None)
@@ -327,14 +351,17 @@ class Points:
             attention, last, heads = layer.linear_attn, layer.linear_attn.out_proj, layer.linear_attn.num_v_heads
         else:
             attention, last, heads = layer.self_attn, layer.self_attn.o_proj, layer.self_attn.num_attention_heads
+        whole_attention = part("attn", attention, layer.get("attn_hyper_connection"))
+        self._add(f"L{n}.attn.in", whole_attention[0])
         self._add(f"L{n}.attn.heads", (last, partial(HeadsTap, self, n, heads)))
-        self._add(f"L{n}.attn.out", *part("attn", attention, layer.get("attn_hyper_connection")))
+        self._add(f"L{n}.attn.out", *whole_attention)
         mlp = layer.mlp
         mlp_spots = part("mlp", mlp, layer.get("mlp_hyper_connection"))
         if "switch_mlp" in mlp:
             route = (mlp.gate, partial(RouteTap, self, n))
             self._add(f"L{n}.route", route)
             self._add(f"L{n}.experts", (mlp.switch_mlp, partial(ExpertsTap, self, n, mlp)), route)
+            self._add(f"L{n}.chosen", (mlp.switch_mlp, partial(ChosenTap, self, n)))  # outside of the tap above, which does not call the library
             shared = partial(NeuronsTap, self, n, mlp, True)
             sizes = {
                 "neurons": down_width(mlp.switch_mlp),

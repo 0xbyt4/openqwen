@@ -83,7 +83,7 @@ class PatchTest(unittest.TestCase):
             plain = list(patch.Graft(lab, None, {}, prompt, pairs, [], [None] * len(prompt), False).words(8, None))
             points = [f"L{n}.out" for n in lab.points.parts]
             for follow in (False, True):
-                giver = patch.Reading(lab, pairs)
+                giver = patch.Reader(lab, pairs)
                 states = giver.keep(points, prompt)
                 places = list(range(len(prompt)))
                 graft = patch.Graft(lab, giver, states, prompt, pairs, points, places, follow)
@@ -140,7 +140,7 @@ class PatchTest(unittest.TestCase):
                 "word": {4: 3},
             }.items():
                 given = {"from": "w41", "to": "w41"} if take == "word" else take
-                start, *rows, _ = self.transplant(lab, take=given, words=4)
+                start, *rows, _ = self.transplant(lab, take=given, words=4, follow=False)
                 self.assertNotEqual(start["giver"], start["taker"])
                 for n, row in enumerate(rows, start=1):
                     _, states = by_hand(hand, a, n, "all")
@@ -193,6 +193,37 @@ class PatchTest(unittest.TestCase):
         ):
             with self.assertRaises(patch.PatchError):
                 call()
+
+    def test_a_switch_with_a_time_works_in_its_time(self):
+        """Off from the third word of the answer on: the damage begins there, the free answers are those of a run, and healing is whole."""
+        off = ["L2.mlp@3-", "L3.attn~0.5#4@3-"]
+        for make in MAKES:
+            lab = self.lab(make())
+            every = list(lab.points.parts)
+            scan = patch.Scan(lab, ask(A), off, {}, 6, None)
+            self.assertEqual(scan.moved_at[:2], [0, 0])
+            self.assertGreater(scan.moved_at[2], 0)
+            self.assertEqual(scan.give_back(3, "all")["recovered"], 1)
+            told, asked = {}, ask(A)
+            for name, call, rest in (
+                ("healthy", lambda *a: lab.run(asked, [], {"max_tokens": 6}, *a), {}),
+                ("broken", lambda *a: lab.run(asked, off, {"max_tokens": 6}, *a), {}),
+                ("healed", lambda *a, **k: lab.heal(asked, off, {"max_tokens": 6}, *a, **k), {"layer": every}),
+            ):
+                told[name] = [(e["id"], e["p"]) for e in self.events(call, **rest) if e["event"] == "token"]
+            self.assertNotEqual(told["healthy"], told["broken"])
+            self.assertEqual(told["healthy"], told["healed"])
+            self.assertEqual(scan.said["broken"], self.tokenizer.decode([i for i, _ in told["broken"]]))
+            self.transplant(lab, off=off, words=4)
+
+    def test_the_chances_are_compared_where_the_own_answers_part(self):
+        class Told(patch.Heard):
+            def __init__(self, said):
+                self.said, self.chances = said, [mx.eye(9)[t] for t in said]
+
+        giver, taker = Told([1, 2, 3, 4]), Told([1, 2, 5])
+        self.assertEqual((giver.parts(taker), giver.parts(Told([1, 2])), giver.parts(giver)), (2, 1, 3))
+        self.assertEqual((giver.far(taker, 1), giver.far(taker, 2)), (0, 1))
 
     def test_stop(self):
         lab = self.lab(tiny.qwen35())

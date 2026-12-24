@@ -11,11 +11,15 @@ import mlx.core as mx
 
 from openqwen.inside import inside_of
 from openqwen.push import pushes
-from openqwen.run import BLOCK, RunError, Text, _prompt, _settings
+from openqwen.run import RunError, Text, _prompt, _settings
+from openqwen.switches import Switches
+from openqwen.talk import Words
+from openqwen.when import Clock
 
 LONGEST = 512  # tokens: the states of every layer are held at once, on Qwen4 up to 1 GB
 WAYS = ("all", "question", "answer", "attn", "mlp")
 CHANGES_NOTHING = 0.05  # moved chances, summed over the words of the answer: below this there is no damage to find
+FAINT = 1.0  # below this the rows are mostly the noise of runs that mix two states
 
 
 class PatchError(RunError):
@@ -25,7 +29,7 @@ class PatchError(RunError):
 # --- find the damage
 
 
-def damage(lab, messages, off, settings, emit, stop, ways=WAYS, layers=None, words=8):
+def damage(lab, messages, off, settings, emit, stop, ways=WAYS, layers=None, words=16):
     """Give the broken model healthy states back, one place at a time, and measure how far the answer comes back.
 
     The words of the healthy answer are the yardstick: every run reads the question and these words, and its chances for the next word
@@ -52,6 +56,7 @@ def damage(lab, messages, off, settings, emit, stop, ways=WAYS, layers=None, wor
                 "words": [[scan.word(t), moved] for t, moved in zip(scan.answer, scan.moved_at)],
                 "asked": [scan.word(t) for t in scan.prompt],
                 "question_ends": scan.edge,
+                "faint": scan.faint,
                 "layers": layers,
                 "ways": list(ways),
             }
@@ -100,8 +105,8 @@ class Scan:
             raise PatchError("The number of words to measure is a whole number from 1 to 64.")
         self.inside = inside_of(lab)
         self.word = self.inside.word
-        self.off = lab.listeners(off) + pushes(lab, settings["push"])
         self.prompt, self.edge = _question(lab, messages, settings["thinking"])
+        self.off = _changes(lab, off, settings["push"], self.prompt)
         self.answer = _say(lab, self.prompt, [], words, stop)
         self.said = {
             "healthy": lab.tokenizer.decode([t for t in self.answer if t not in lab.ends]),
@@ -124,6 +129,13 @@ class Scan:
                 f"What is switched off moves at most {max(self.moved_at):.1%} of the chances of a word here: no damage to find. "
                 "Ask something that it breaks, or switch off more."
             )
+
+    @property
+    def faint(self):
+        total = sum(self.moved_at)
+        if total >= FAINT:
+            return None
+        return f"This damage is small: it moves {total:.2f} of one word's chances in all. Trust only rows of 100%, the others jump about."
 
     def chances(self, *pairs):
         """The chances of the next word at every place of the answer. The runs that are compared all have this one shape."""
@@ -172,21 +184,21 @@ def heal(lab, messages, off, settings, emit, stop, layer, way="all"):
         prompt, edge = _question(lab, messages, settings["thinking"])
         points = [f"L{n}.{way}.out" if way in ("attn", "mlp") else f"L{n}.out" for n in layers]
         places = [i if way in ("all", "attn", "mlp") or (i < edge) == (way == "question") else None for i in range(len(prompt))]
-        giver = Reading(lab, [])
+        giver = Reader(lab, [])
         states = giver.keep(points, prompt, stop)
-        pairs = lab.listeners(off) + pushes(lab, settings["push"])
+        pairs = _changes(lab, off, settings["push"], prompt)
         _tell(lab, Graft(lab, giver, states, prompt, pairs, points, places, way != "question"), settings["max_tokens"], emit, stop)
 
 
 # --- transplant a thought
 
 
-def transplant(lab, giver, taker, settings, emit, stop, layers=None, take="end", words=12, share=1.0, follow=False, off=()):
+def transplant(lab, giver, taker, settings, emit, stop, layers=None, take="end", words=12, share=1.0, follow=None, off=()):
     """Answer the question `taker` with the inner state of the question `giver` at one layer, for each layer in turn.
 
     `take` says which words: "end" (from the end mark of the question on, the same tokens in both), "all" (counted from the
     end), or `{"from": "Paris", "to": "Rome"}`. `share` mixes: 0.5 is half of each. With `follow` the giver reads
-    along and gives its state at each new word too.
+    along and gives its state at each new word too: the default, but not for a word.
     """
     with lab.lock:
         start = time.perf_counter()
@@ -196,24 +208,26 @@ def transplant(lab, giver, taker, settings, emit, stop, layers=None, take="end",
         if isinstance(share, bool) or not isinstance(share, (int, float)) or not -10 <= share <= 10:
             raise PatchError("The share is a number from -10 to 10: 0 takes nothing, 1 takes all.")
         layers = _layers(lab, layers)
-        pairs = lab.listeners(off) + pushes(lab, settings["push"])
+        follow = not isinstance(take, dict) if follow is None else bool(follow)
         a, edge_a = _question(lab, giver, settings["thinking"])
         b, edge_b = _question(lab, taker, settings["thinking"])
         places = _match(lab, a, edge_a, b, edge_b, take)
         points = [f"L{n}.out" for n in layers]
-        source = Reading(lab, pairs)
+        pairs = _changes(lab, off, settings["push"], b)
+        source = Reader(lab, _changes(lab, off, settings["push"], a))
         states = source.keep(points, a, stop)
         if states is None:
             emit({"event": "end", "reason": "stopped", "seconds": round(time.perf_counter() - start, 3)})
             return
-        own = {side: _hear(lab, ids, pairs, words, stop) for side, ids in (("giver", a), ("taker", b))}
+        own = {"giver": _hear(lab, a, source.pairs, words, stop), "taker": _hear(lab, b, pairs, words, stop)}
         pieces = [[lab.tokenizer.decode([a[i]]), lab.tokenizer.decode([b[j]])] for j, i in enumerate(places) if i is not None]
         emit(
             {
                 "event": "start",
-                "giver": own["giver"][0],
-                "taker": own["taker"][0],
-                "between": _moved(own["giver"][1], own["taker"][1]),
+                "giver": own["giver"].text,
+                "taker": own["taker"].text,
+                "between": own["giver"].far(own["taker"], own["giver"].parts(own["taker"])),
+                "follow": follow,
                 "places": pieces,
                 "layers": layers,
             }
@@ -221,19 +235,21 @@ def transplant(lab, giver, taker, settings, emit, stop, layers=None, take="end",
         reason = "done"
         for n, point in zip(layers, points):
             graft = Graft(lab, source, states, b, pairs, [point], places, follow, share)
-            text, first = _collect(lab, graft.words(words, stop))
+            heard = Heard(lab, graft.words(words, stop))
             if stop is not None and stop.is_set():
                 reason = "stopped"
                 break
-            says = next((side for side in ("taker", "giver") if text == own[side][0]), "other")
+            says = next((side for side in ("taker", "giver") if heard.said == own[side].said), "other")
+            at = min(own["giver"].parts(own["taker"]), heard.parts(own["giver"]), heard.parts(own["taker"]))
             emit(
                 {
                     "event": "place",
                     "layer": n,
-                    "text": text,
+                    "text": heard.text,
                     "says": says,
-                    "like_giver": 1 - _moved(first, own["giver"][1]),
-                    "like_taker": 1 - _moved(first, own["taker"][1]),
+                    "at": at,
+                    "like_giver": 1 - heard.far(own["giver"], at),
+                    "like_taker": 1 - heard.far(own["taker"], at),
                 }
             )
         emit({"event": "end", "reason": reason, "seconds": round(time.perf_counter() - start, 3)})
@@ -277,7 +293,7 @@ def _places_of(lab, ids, edge, word):
 # --- one run that takes, one that gives
 
 
-class Reading:
+class Reader:
     """The model with its changes, reading a text and then one word after the other, with a cache of its own."""
 
     def __init__(self, lab, pairs):
@@ -294,17 +310,19 @@ class Reading:
         return other
 
     def read(self, ids, stop=None, pairs=()):
-        """The scores of the next word; None when the person stopped."""
+        """The scores of the next word; None when the person stopped. A prompt is read in the blocks of a run."""
         model, out = self.lab.language_model, None
         model._position_ids, model._rope_deltas = self.places
         with self.lab.points.listening(*self.pairs, *pairs):
-            for begin in range(0, len(ids), BLOCK):
+            begin = 0
+            for end in Words(ids).cuts if self.length == 0 else [len(ids)]:
                 if stop is not None and stop.is_set():
                     return None
-                out = model(mx.array([ids[begin : begin + BLOCK]]), cache=self.cache, logits_to_keep=1).logits
+                out = model(mx.array([ids[begin:end]]), cache=self.cache, logits_to_keep=1).logits
                 stores = [v for _, listener in pairs for v in getattr(listener, "store", {}).values()]
                 mx.eval(out, [c.state for c in self.cache], stores)
-                self.length += len(ids[begin : begin + BLOCK])
+                self.length += end - begin
+                begin = end
         self.places = model._position_ids, model._rope_deltas
         return out[0, -1].astype(mx.float32)
 
@@ -320,7 +338,7 @@ class Graft:
     def __init__(self, lab, giver, states, prompt, pairs, points, places, follow, share=1.0):
         self.lab, self.states, self.prompt = lab, states, prompt
         self.giver = giver.branch() if follow else None
-        self.taker = Reading(lab, pairs)
+        self.taker = Reader(lab, pairs)
         self.points, self.places, self.share = points, places, share
 
     def words(self, count, stop):
@@ -391,6 +409,12 @@ def _question(lab, messages, thinking):
     return prompt, min(len(lab.tokenizer.encode(asked, add_special_tokens=False)), len(prompt) - 1)
 
 
+def _changes(lab, off, push, prompt):
+    """The switches and pushes for one run, with a clock that knows where the prompt ends."""
+    clock = Clock(lab, prompt)
+    return clock.pairs(Switches(off, lab.points, clock).pairs + pushes(lab, push, clock))
+
+
 def _layers(lab, layers):
     count = len(lab.points.parts)
     if layers is None:
@@ -409,7 +433,7 @@ def _ways(ways, words=0):
 
 def _say(lab, prompt, pairs, count, stop):
     """The first tokens of an answer, always the likeliest word. An end counts as one."""
-    reading, ids, said = Reading(lab, pairs), prompt, []
+    reading, ids, said = Reader(lab, pairs), prompt, []
     while len(said) < count:
         scores = reading.read(ids, stop)
         if scores is None:
@@ -422,21 +446,28 @@ def _say(lab, prompt, pairs, count, stop):
 
 
 def _hear(lab, prompt, pairs, count, stop):
-    """An answer without any transplant: its text, and the chances of its first word."""
-    return _collect(lab, Graft(lab, None, {}, prompt, pairs, [], [None] * len(prompt), False).words(count, stop))
+    """An answer without any transplant."""
+    return Heard(lab, Graft(lab, None, {}, prompt, pairs, [], [None] * len(prompt), False).words(count, stop))
 
 
-def _collect(lab, words):
-    said, first = [], None
-    for token, chances in words:
-        first = chances if first is None else first
-        if token not in lab.ends:
-            said.append(token)
-    return lab.tokenizer.decode(said), first
+class Heard:
+    """An answer, and the chances that each of its words was taken from."""
 
+    def __init__(self, lab, words):
+        heard = list(words)
+        self.said = [token for token, _ in heard]
+        self.chances = [chances for _, chances in heard]
+        self.text = lab.tokenizer.decode([t for t in self.said if t not in lab.ends])
 
-def _moved(p, q):
-    return (mx.abs(p - q).sum() / 2).item() if p is not None and q is not None else 1.0
+    def parts(self, other):
+        """The first place where the two say different words; the last place if there is none."""
+        both = min(len(self.said), len(other.said))
+        return next((i for i in range(both) if self.said[i] != other.said[i]), max(both - 1, 0))
+
+    def far(self, other, at):
+        if at >= min(len(self.chances), len(other.chances)):  # a person stopped before the first word
+            return 1.0
+        return (mx.abs(self.chances[at] - other.chances[at]).sum() / 2).item()
 
 
 def _tell(lab, graft, count, emit, stop):

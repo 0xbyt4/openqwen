@@ -77,7 +77,7 @@ class Proof:
         plain = list(patch.Graft(lab, None, {}, a, [], [], [None] * len(a), False).words(12, None))
         points = [f"L{n}.out" for n in every]
         for follow in (False, True):
-            giver = patch.Reading(lab, [])
+            giver = patch.Reader(lab, [])
             states = giver.keep(points, a)
             got = list(patch.Graft(lab, giver, states, a, [], points, range(len(a)), follow).words(12, None))
             same = len(got) == len(plain) and all(s == t and mx.array_equal(p, q) for (s, p), (t, q) in zip(got, plain))

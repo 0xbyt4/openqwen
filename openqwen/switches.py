@@ -5,29 +5,37 @@ whatever its factor is, unless it is off: off always wins.
 
 An expert that is off adds nothing. The router does not know: it can still choose the expert, and then that share of the answer is missing.
 `L12.E37.route` is the other meaning: the router cannot choose the expert, and the next best takes its place.
+
+Noise comes after factor and held value: a neuron that holds 8 trembles round 8. With a time, `when.InTurn` asks at every step for the
+switches of that step alone.
 """
 
 import mlx.core as mx
 import numpy as np
 
+from openqwen import noise
 from openqwen.address import AddressError, check
+from openqwen.when import InTurn
 
 
 class Change:
     """Factors and held values for a row of things (heads, neurons), or for a table of them (experts by neurons)."""
 
-    def __init__(self, *shape):
+    def __init__(self, *shape, noises=None):
+        self.noises = noises
         self.times = np.ones(shape, np.float32)
         self.hold = np.full(shape, np.nan, np.float32)
         self.ready = None
 
     def add(self, where, address):
-        if address.hold is None:
+        if address.noise is not None:
+            self.noises.add(where, address)
+        elif address.hold is None:
             self.times[where] *= address.times
         else:
             self.hold[where] = address.hold
 
-    def __call__(self, value, rows=None):
+    def __call__(self, name, value, rows=None):
         if self.ready is None:
             held = ~np.isnan(self.hold)
             off = self.times == 0
@@ -44,6 +52,7 @@ class Change:
             value = value * times
         if held is not None:
             value = mx.where(held, hold, value)
+        value = self.noises(name, value, rows)
         if off is not None:
             value = mx.where(off, nothing, value)
         return value
@@ -59,32 +68,62 @@ def _step(times):
 
     def listener(name, value, about):
         before = about["before"]
+        if times == 1:
+            return value
         return before if times == 0 else before + (value - before) * times
 
     return listener
 
 
 class Switches:
-    """What a list of addresses does to one model. `pairs` goes into `points.listening(*pairs)`."""
+    """What a list of addresses does to one model. `pairs` goes into `points.listening(*pairs)`.
 
-    def __init__(self, texts, points):
+    `clock` (when.Clock) must listen first when it is `used`. Without one the addresses are only checked.
+    """
+
+    def __init__(self, texts, points, clock=None):
         self.addresses = check(texts, points)
-        self.points = points
-        self.wholes = {}  # point -> factor
-        self.changes = {}  # point -> Change
-        self.barred = {}  # layer -> which experts the router cannot choose
-        for address in self.addresses:
-            for n in address.layers or [None]:
-                self._add(address, n)
-        self.pairs = [self._pair(point) for point in points.names if point in self.wholes]
-        self.pairs += [(point, self._listener(change)) for point, change in self.changes.items()]
-        self.pairs += [(f"L{n}.route", self._bar(n, barred)) for n, barred in self.barred.items()]
+
+        def build(addresses):
+            return Always(addresses, points, clock).pairs
+
+        if not any(a.when for a in self.addresses):
+            self.pairs = build(self.addresses)
+        else:
+            routes = [a for a in self.addresses if a.kind == "route"]
+            for place in InTurn.moments(routes):
+                build([routes[i] for i in InTurn.working(routes, place)])  # refuses a router with no expert left
+            self.pairs = InTurn(self.addresses, build, clock).pairs
+        if clock is not None:
+            clock.used |= any(a.when or a.noise for a in self.addresses)
 
     @property
     def texts(self):
         return [str(a) for a in self.addresses]
 
+
+class Always:
+    """Addresses without a time, as listeners."""
+
+    def __init__(self, addresses, points, clock):
+        self.points = points
+        self.clock = clock
+        self.wholes = {}  # point -> factor
+        self.noises = {}  # point -> Whole
+        self.changes = {}  # point -> Change
+        self.barred = {}  # layer -> which experts the router cannot choose
+        self.routes = {}  # layer -> Noises on the router's scores
+        for address in addresses:
+            for n in address.layers or [None]:
+                self._add(address, n)
+        self.pairs = [self._pair(point) for point in points.names if point in self.wholes]
+        self.pairs += [(point, self._listener(change)) for point, change in self.changes.items()]
+        self.pairs += [(f"L{n}.route", noises) for n, noises in self.routes.items()]
+        self.pairs += [(f"L{n}.route", self._bar(n, barred)) for n, barred in self.barred.items()]
+
     def _add(self, address, n):
+        if address.noise == 0:
+            return
         kind = address.kind
         steps = {
             "layer": f"L{n}.out",
@@ -97,10 +136,14 @@ class Switches:
         if kind in steps:
             point = steps[kind]
             self.wholes[point] = self.wholes.get(point, 1.0) * address.times
+            if address.noise is not None:
+                self.noises.setdefault(point, noise.Whole(self.clock)).add(address)
             return
         parts = self.points.parts[n]
         items, neurons = (slice(r.start, r.stop) for r in (address.items, address.neurons))
-        if kind == "route":
+        if kind == "route" and address.noise is not None:
+            self.routes.setdefault(n, noise.Route(self.clock, parts["experts"])).add(items, address)
+        elif kind == "route":
             self.barred.setdefault(n, np.zeros(parts["experts"], bool))[items] = True
         elif kind == "head":
             self._change(f"L{n}.attn.heads", parts["heads"], 1).add(items, address)
@@ -115,16 +158,22 @@ class Switches:
             self._change(f"L{n}.experts", parts["experts"], parts["neurons"]).add(where, address)
 
     def _change(self, point, *shape):
-        return self.changes.setdefault(point, Change(*shape))
+        if point not in self.changes:
+            self.changes[point] = Change(*shape, noises=noise.Things(self.clock, *shape))
+        return self.changes[point]
 
     def _pair(self, point):
         times = self.wholes[point]
         moves = ".norm." in f".{point}" or point.split(".")[1:] == ["out"]
-        return point, (_step(times) if moves else _whole(times))
+        listener = _step(times) if moves else _whole(times)
+        if times == 0 or point not in self.noises:
+            return point, listener
+        shaken = self.noises[point]
+        return point, lambda name, value, about: shaken(name, listener(name, value, about))
 
     @staticmethod
     def _listener(change):
-        return lambda name, value, about: change(value, about.get("experts"))
+        return lambda name, value, about: change(name, value, about.get("experts"))
 
     @staticmethod
     def _bar(n, barred):
