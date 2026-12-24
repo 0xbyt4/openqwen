@@ -260,5 +260,34 @@ class Folders(WithServer):
         self.assertGreater(size, 1_000_000)
 
 
+SMALL = os.environ.get("OPENQWEN_SMALL")
+
+
+@unittest.skipUnless(SMALL, "OPENQWEN_SMALL names the folder of a small model")
+class Real(WithServer):
+    """The whole way with a real model on the processor."""
+
+    stand_in = False
+
+    def test_a_real_model_answers_is_changed_and_goes(self) -> None:
+        self.app.roots, self.app.model.cpu = [Path(SMALL).parent], True
+        self.assertEqual(self.web.call("POST", "/api/load", {"folder": SMALL})[0], 200)
+        self.assertTrue(wait_until_ready(self.app, 60), self.app.model.message)
+        few = {"max_tokens": 12}
+        events = self.web.events({"messages": ASK, "off": ["L1-8.mlp"], "compare": True, "settings": few})
+        words = {s: [e for e in events if e["event"] == "token" and e["side"] == s] for s in ("normal", "changed")}
+        self.assertIn("Paris", "".join(e["text"] for e in words["normal"]))
+        self.assertNotEqual([e["id"] for e in words["normal"]], [e["id"] for e in words["changed"]])
+        start = next(e for e in events if e["event"] == "start")
+        tokens = [*start["ids"], words["normal"][0]["id"]]
+        seen = self.web.call("POST", "/api/look", {"tokens": tokens, "position": len(start["ids"])})[1]
+        self.assertEqual(seen["layers"][-1]["rank_of_token"], 0)
+        self.assertIn("up", self.web.call("GET", "/api/neuron/L12.N401")[1])
+        self.assertIn("L99", self.web.events({"messages": ASK, "off": ["L99"]})[-1]["text"])
+        process = self.app.model.process
+        self.web.call("POST", "/api/unload", {})
+        self.assertFalse(process.is_alive())
+
+
 if __name__ == "__main__":
     unittest.main()

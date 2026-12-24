@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { about, format, parse, problem, read, tidy } from "../../openqwen/web/address.js";
+import { wrap } from "../../openqwen/web/card.js";
 import { inWords, OffSet, Ranges, sum } from "../../openqwen/web/off.js";
 import { beats, DARES, met, SEEN, surprise } from "../../openqwen/web/play.js";
 import { foreign, loops, messagesFor, nameFor, partedAt, verdict } from "../../openqwen/web/talk.js";
@@ -186,4 +188,21 @@ test("an oddity gets a first name", () => {
 test("what was seen once is offered only to a model that has these parts", () => {
   for (const tree of [big, small]) for (const s of SEEN.filter((s) => s.fits(tree))) assert.deepEqual(OffSet.from(tree, s.off).unknown, []);
   assert.equal(SEEN.filter((s) => s.fits(big) && s.fits(small)).length, 0);
+});
+
+test("no text can become HTML: the page never writes markup", () => {
+  const folder = new URL("../../openqwen/web/", import.meta.url);
+  for (const file of readdirSync(folder)) {
+    const text = readFileSync(new URL(file, folder), "utf8");
+    if (file.endsWith(".js")) assert.doesNotMatch(text, /innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|new Function|srcdoc/, file);
+    if (file.endsWith(".html")) assert.doesNotMatch(text, /<script(?![^>]*src=)|style=|https?:/, file);
+  }
+});
+
+test("a long word or a script without spaces is cut into lines", () => {
+  const pen = { measureText: (t) => ({ width: t.length }) };
+  assert.deepEqual(wrap(pen, "one two three", 7, 9).map((l) => l.trim()), ["one two", "three"]);
+  assert.deepEqual(wrap(pen, "abcdefghij", 4, 9), ["abcd", "efgh", "ij"]);
+  assert.deepEqual(wrap(pen, "a b c d e f", 3, 2), ["a b ", "c …"]);
+  assert.deepEqual(wrap(pen, "", 7, 9), [""]);
 });

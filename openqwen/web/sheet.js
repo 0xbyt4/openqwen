@@ -136,7 +136,7 @@ export class Sheet {
     const part = parse(peg.dataset.a);
     this.paint = { kind: part.kind, name: part.name, out: !this.off.has(part) };
     this.hooks.toggle(part, this.paint.out);
-    e.target.releasePointerCapture?.(e.pointerId);
+    if (e.target.hasPointerCapture(e.pointerId)) e.target.releasePointerCapture(e.pointerId); // a finger holds its first peg, and could not paint
   }
 
   #over(e) {

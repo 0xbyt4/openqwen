@@ -226,7 +226,7 @@ summary { cursor: pointer; }
 .pop div { display: flex; align-items: center; gap: 7px; margin: 3px 0; }
 .pop .word { flex: 1; overflow: hidden; text-overflow: ellipsis; max-width: 160px; }
 .pop i { height: 7px; background: var(--attn); border-radius: 1px; }
-.toast { position: fixed; z-index: 20; left: 50%; top: 52px; transform: translateX(-50%); background: var(--ink); color: var(--panel); border-radius: 7px; padding: 9px 15px; display: flex; gap: 10px; align-items: center; max-width: min(620px, 92vw); box-shadow: 0 8px 26px rgb(0 0 0 / .25); }
+.toast { position: fixed; z-index: 20; left: 50%; top: 5px; transform: translateX(-50%); background: var(--ink); color: var(--panel); border-radius: 7px; padding: 9px 15px; display: flex; gap: 10px; align-items: center; max-width: min(620px, 92vw); box-shadow: 0 8px 26px rgb(0 0 0 / .25); }
 .toast button.quiet { color: inherit; text-decoration: underline; flex: none; }
 
 dialog { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); margin: auto; padding: 0; }
