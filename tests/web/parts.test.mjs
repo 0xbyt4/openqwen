@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { about, format, parse, problem, read, tidy } from "../../openqwen/web/address.js";
 import { wrap } from "../../openqwen/web/card.js";
 import { byLayer, stepWords, wordAt } from "../../openqwen/web/hunt.js";
+import { best, cover, sharesOf } from "../../openqwen/web/glance.js";
 import { inWords, OffSet, Ranges, sum } from "../../openqwen/web/off.js";
 import { beats, DARES, met, SEEN, surprise } from "../../openqwen/web/play.js";
 import { differAt, foreign, loops, messagesFor, nameFor, partedAt, verdict } from "../../openqwen/web/talk.js";
@@ -256,4 +257,22 @@ test("a step of a hunt says what was tried and where the parts are", () => {
   assert.equal(stepWords({ step: "try", count: 1, p: 0.41, met: false }, "Paris"), "1 part: “Paris” at 41%.");
   assert.match(stepWords({ step: "found", set: ["L3.N1", "L3.N2"], answer: "Rome", broken: ["a"], others: 9 }, "Paris"), /^2 parts do it: “Rome” But 1 of 9 other/);
   assert.deepEqual([...byLayer(["L3.N663", "L3.N2438", "L5.E170.N370", "L9.attn.H2"])], [[3, ["N663", "N2438"]], [5, ["E170.N370"]], [9, ["H2"]]]);
+});
+
+test("a text is found again in the tokens that the model read", () => {
+  const texts = ["<user>", "\n", "What", " is", " it", "?", "\n", "<bot>", " It", " is", " tea", ".", "<user>", "What", " is", " it", "?", "<bot>"];
+  const last = cover(texts, " What is it?\n");
+  assert.deepEqual(last.parts, [[13, "What"], [14, " is"], [15, " it"], [16, "?"]]);
+  const said = cover(texts, "It is tea.", last.from);
+  assert.deepEqual(said.parts, [[8, "It"], [9, " is"], [10, " tea"], [11, "."]]);
+  assert.deepEqual(cover(texts, "What is it?", said.from).parts.map(([p]) => p), [2, 3, 4, 5]);
+  assert.equal(cover(texts, "What is it?", 6), null);
+  assert.equal(cover(texts, "  "), null);
+});
+
+test("the largest places come first, and marks can be passed over", () => {
+  assert.deepEqual(best([0.6, 0.001, -0.3, 0.1], null, 2), [0, 2]);
+  assert.deepEqual(best([0.6, 0.001, -0.3, 0.1], "fwww", 3), [2, 3]);
+  assert.deepEqual(sharesOf([1, 3], "fetched"), [0.25, 0.75]);
+  assert.deepEqual(sharesOf([0.1, -0.3], "looked"), [0.1, -0.3]);
 });

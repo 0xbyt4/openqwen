@@ -123,6 +123,7 @@ the input, for a norm or a layer); everything that looks is a listener that read
 |---|---|
 | `words` | the tokens of this step, only to read, with `start=` the number of tokens before them; asked before all others |
 | `L12.in`, `L12.out` | the hidden state before and after the layer, in the model's own form (Qwen4 has four streams) |
+| `L12.attn.in` | what goes into the attention |
 | `L12.attn.heads` | each head's output before the last projection |
 | `L12.attn.out`, `L12.mlp.out`, `L12.ple.out` | what the part adds, before it is added |
 | `L12.route` | the router's scores before the choice of experts |
@@ -175,6 +176,9 @@ More that reads, as functions that take the `Lab` (hold `lab.lock`):
 | `neurons.weigh(lab, address, text or tokens, off)` | what switching it off changes, against others of the same strength |
 | `neurons.trust(lab)` | layer by layer, how far words read from the weights can be believed |
 | `sober.limits(lab, tokens, start, part, seed, tell)` | for each layer the noise at which fewer than half of an answer's words stay the first choice |
+| `lab.gaze(tokens, position, off, push, start, layer, head, texts)` | for each token before `position`: `looked` and `fetched`; `check`, `left_out`, and for a layer its `heads`. One reading serves every word from `start` on |
+| `lab.mattered(tokens, position, ..., places)` | `p`, and for each hidden word `{"place", "p", "moved", "lot"}`; `without`: the head or the attention gone |
+| `lab.habits()` | the heads that do the same on every text: `{"heads": [{"layer", "head", "habit", "share", "low", "high", "even"}], "asked"}` |
 | `neurons.callers(lab, {name: text, ...})` | the experts that one text calls and the others do not |
 
 ## What is kept between two questions
@@ -240,6 +244,34 @@ small model 24 found neurons moved them by 0.002 (median), 24 drawn by lot from 
 their own strength the found ones moved more in 84 of 135 pairs, the ones drawn by lot in 108 of 192. That is 62% and 56%, too close
 to tell apart. So a find is strong and special to its text, and strength is what counts: another neuron as strong does about as much.
 
+**What a head looked at** (`gaze.py`). The person clicks a word; the model stood at the word before it and looked back from there. The library's
+fast attention does not hand out its weights. So the untouched model reads the text once more, the page's numbers are worked out beside it from
+the same keys and values, and they are checked each time: weights times values must give the head's own output. The page shows the largest miss.
+In the model's 16 bits it is up to 2.4% for the worst head of the small model (median 0.3%), on tiny models in 32 bits below 0.01%.
+
+- *Full attention*: the weights of the softmax. Qwen4's index leaves words out once a text is longer than its budget (2,048 tokens); the
+  library's own index says which, for each layer. They have the weight 0 and stand faint in the talk.
+- *Linear attention* keeps a table S and no words: S = g S, then S = S + b (v - S k) k', and the answer is S q. This is linear in v, so the answer is
+  a sum over all earlier words after all, with one exact number for each: from the newest word back, c = b (k · u) and u = g (u - c k), beginning with
+  u = q. So this layer has a picture too. Three things differ: a number can be below zero, they do not add up to 1 (the page shows shares), and
+  what is stored "at a word" is made from this word and the three before it.
+
+Three measures, each with its line on the page. None of them is another one:
+
+| | What it is | What it is not |
+|---|---|---|
+| Looked at | the weights. For a layer the mean over its heads, for all layers the mean over the heads of full attention | an influence: much weight goes to the first token, to signs and to marks |
+| Fetched | the length, in the hidden state, of what was carried over from the word | a direction: it does not say what for |
+| Mattered | the word is hidden and the chance of the said word measured again. Hidden from one head or one layer, for this one step; for all layers it is taken out of the text | the whole truth: words that can stand in for each other each seem to matter little |
+
+`mattered` tries the 16 words that fetched most (for all layers: that were looked at most, and no signs of the chat), and up to four drawn by lot: what
+those move is the size below which a number says nothing. It takes about 8 seconds and tries fewer words when the model is slow; the page says how
+many. The last product is made in 32 bits, so the chance can differ a little from the one in the talk.
+
+**Heads with a habit** (`habits.py`). Eleven rules, each names the words that a head would look at if it followed the rule. A head has the habit when
+at least 40% of its look falls on them on every one of three ordinary texts, and three times what an even look would give. The two rules about words that
+come again are measured on rows of words drawn by lot, said three times. Nothing is said about texts of another kind.
+
 ## HTTP
 
 Loopback only, `Host` and `Origin` checked. JSON; a run is a server-sent event stream.
@@ -253,13 +285,14 @@ Loopback only, `Host` and `Origin` checked. JSON; a run is a server-sent event s
 | `POST /api/run {messages, off, settings, compare}` | the events; with `compare` those of `lab.compare` |
 | `POST /api/stop` | |
 | `POST /api/look`, `POST /api/find`, `GET /api/neuron/{address}` | as above |
+| `POST /api/gaze`, `POST /api/mattered`, `POST /api/habits` | `lab.gaze`, `lab.mattered`, `lab.habits` |
 | `GET/PUT/DELETE /api/recipes[/{name}]`, `GET/PUT/DELETE /api/chats[/{id}]` | kept in the data folder |
 | the same for `/api/oddities` and `/api/records` | a kept oddity (question, both answers, what was changed, the shape of the model); the best score of a dare |
 
 The model lives in a process of its own, so that unload gives all its memory back. Before a load the server compares the need with what is
 free and refuses with a sentence when it does not fit: another program can hold a big model.
 
-One job at a time: a second one is refused with 409. Only a look at a neuron or at a word, which the page asks for by itself, lets the next
+One job at a time: a second one is refused with 409. Only what the page asks for while the person looks around (a neuron, a word, a look back) lets the next
 job wait for it. When the page goes away in the middle of an answer, the answer stops.
 
 ## Honest words

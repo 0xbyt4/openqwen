@@ -86,6 +86,24 @@ class Lab:
         with self.lock:
             return neurons.describe(self, address)
 
+    def gaze(self, tokens, position, **rest):
+        from openqwen import gaze
+
+        with self.lock:
+            return gaze.gaze(self, tokens, position, **rest)
+
+    def mattered(self, tokens, position, **rest):
+        from openqwen import gaze
+
+        with self.lock:
+            return gaze.mattered(self, tokens, position, **rest)
+
+    def habits(self):
+        from openqwen import habits
+
+        with self.lock:
+            return habits.habits(self)
+
 
 def load(folder):
     """Load the model in `folder` onto MLX's default device."""

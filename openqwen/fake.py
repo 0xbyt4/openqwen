@@ -217,7 +217,7 @@ class Lab:
     def _events(self, messages: list[dict], off: list[str], settings: dict, stop: threading.Event) -> Iterator[dict]:
         pushed = [f"push {p['layer']} {p['to']}" for p in settings.get("push", [])]
         self.check(off)
-        prompt = [number(w) for m in messages for w in m["content"].split()]
+        prompt = [number(w) for m in messages for w in re.findall(r"\S+\s*", m["content"])]
         yield {"event": "start", "prompt_tokens": len(prompt), "ids": prompt}
         began, count, reason = time.monotonic(), 0, "stop"
         thought = [(w + " ", 0.8) for w in ("The", "question", "is", "short.", "I", "look", "it", "up", "in", "my", "list.")]
@@ -296,6 +296,46 @@ class Lab:
         others = [other, {"question": "What is 7 plus 5?", "before": "12", "after": "teapot", "same": False}]
         found = {"set": parts, "after": after, "ended": True, "checked": 12, "needed": True, "others": others}
         emit({**end, "reason": "found", **found, "plain": {"places": 300, "flips": 4, "moved": 0.01}, "also": []})
+
+    def gaze(self, tokens: list[int], position: int, off: list[str], layer: int | None, head: int | None, texts: bool, **_: object) -> dict:
+        self.check(off)
+        linear = layer is not None and self.tree["layers"][layer - 1]["attention"] == "linear"
+        chance = random.Random(repr((tokens[position], layer, head)))
+        looked = [chance.random() ** 9 * (-1 if linear and chance.random() < 0.3 else 1) for _ in range(position)]
+        looked[0] += 0.4 * sum(map(abs, looked))
+        whole = sum(map(abs, looked))
+        words = [NAMES.get(t, "?") for t in tokens]
+        full = sum(row["attention"] == "full" for row in self.tree["layers"])
+        answer = {"at": position - 1, "said": words[position], "layer": layer, "head": head, "check": 0.0}
+        answer |= {"looked": [x / whole for x in looked], "fetched": [chance.random() ** 6 for _ in looked], "note": "Drawn by lot: this is a stand-in."}
+        if texts:
+            answer |= {"texts": words, "kinds": "f" + "".join("w" if re.search(r"\w", w) else "m" for w in words[1:])}
+        if layer is None:
+            return answer | {"kind": "all", "full": full, "linear": len(self.tree["layers"]) - full}
+        count = self.tree["layers"][layer - 1]["heads"]
+        heads = [{"head": h, "top": chance.randrange(position), "share": chance.random(), "part": 1 / count} for h in range(count)]
+        gone = [[position // 3, position // 2]] if position > 60 and not linear else []
+        for p in range(*(gone[0] if gone else (0, 0))):
+            answer["looked"][p] = answer["fetched"][p] = 0.0
+        heads = [row | {"off": f"L{layer}.attn.H{row['head']}" in off} for row in heads]
+        return answer | {"kind": "linear" if linear else "full", "left_out": gone, "heads": heads, "sum": 0.1}
+
+    def mattered(self, tokens: list[int], position: int, off: list[str], places: list[int] | None = None, **about: object) -> dict:
+        self.check(off)
+        chance = random.Random(tokens[position])
+        places = places or chance.sample(range(position), min(12, position))
+        rows = [{"place": p, "p": chance.random() * 0.8, "moved": chance.random() ** 3, "lot": k > 8} for k, p in enumerate(places)]
+        about = {key: about.get(key) for key in ("layer", "head")}
+        return about | {"p": 0.8, "rows": rows, "places": position, "without": 0.5, "note": "Drawn by lot: this is a stand-in."}
+
+    def habits(self) -> dict:
+        chance, names = random.Random(5), ["first", "itself", "before", "back 2", "after", "same", "marks"]
+        rows = [chance.choice(self.tree["layers"]) for _ in range(24)]
+        found = [
+            {"layer": row["n"], "head": chance.randrange(row["heads"]), "habit": names[k % 7], "share": 0.95 - k / 50, "low": 0.4, "high": 1.0, "even": 0.02}
+            for k, row in enumerate(rows)
+        ]
+        return {"heads": found, "asked": sum(row["heads"] for row in self.tree["layers"]), "texts": 3, "drawn": 2, "note": "Drawn by lot: this is a stand-in."}
 
     def neuron(self, address: str) -> dict:
         self.check([address])

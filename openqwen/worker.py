@@ -69,6 +69,9 @@ def main(pipe: Connection, folder: str, stand_in: bool, cpu: bool) -> None:
         "look": lambda job: lab.look(job["tokens"], job["position"], job["off"], job["push"]),
         "find": lambda job: lab.find(job["kind"], **job["about"]),
         "neuron": lambda job: lab.neuron(job["address"]),
+        "gaze": lambda job: lab.gaze(job["tokens"], job["position"], **job["about"]),
+        "mattered": lambda job: lab.mattered(job["tokens"], job["position"], **job["about"]),
+        "habits": lambda job: lab.habits(),
     }
     while True:
         job = jobs.get()

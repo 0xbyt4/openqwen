@@ -302,3 +302,30 @@ dialog::backdrop { background: rgb(8 16 20 / .5); }
 .hunt-others { display: grid; grid-template-columns: minmax(90px, 2fr) 3fr; gap: 3px 12px; font-size: 13px; overflow-wrap: anywhere; }
 .hunt-others dt { color: var(--muted); }
 .hunt .turn-buttons { margin-left: 0; align-items: center; gap: 8px; }
+/* what the model looked back at: painted on the words of the talk */
+.gaze { border-top: 1px solid var(--line); background: var(--panel); padding: 8px 20px 9px; display: grid; gap: 5px; font-size: 13px; max-height: 46%; overflow-y: auto; flex: none; }
+.gaze.asking { opacity: .75; }
+.gaze-row { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 6px; }
+.gaze-row .gap { flex: 1; }
+.gaze select { font: inherit; font-size: 12.5px; color: inherit; background: var(--lift); border: 1px solid var(--line); border-radius: 5px; padding: 2px 4px; max-width: 150px; }
+.gaze .check { font-size: 12.5px; margin-left: 6px; }
+.gaze-note { font-size: 12.5px; }
+.gaze-map { width: 100%; height: 24px; display: block; cursor: pointer; }
+.gaze-top { display: flex; flex-wrap: wrap; align-items: center; gap: 1px 4px; margin-left: -8px; }
+.gaze-top button b { color: var(--ink); font-weight: 600; background: var(--attn-soft); border-radius: 2px; padding: 0 3px; }
+.gaze-top button.against b { background: none; box-shadow: inset 0 -2px var(--attn); }
+.gaze-top .faint { margin-left: 8px; font-size: 12.5px; }
+.gaze .is-out { color: var(--off); border-color: var(--off); }
+.habits { display: grid; gap: 4px; border-top: 1px solid var(--line); padding-top: 6px; }
+.habits > div { display: grid; grid-template-columns: minmax(120px, 28%) 1fr; gap: 8px; }
+.habits .chips { flex-wrap: wrap; }
+.habits [aria-pressed="true"] { color: var(--ink); background: color-mix(in srgb, var(--ink) 10%, transparent); }
+.turn .glanced { background: color-mix(in srgb, var(--attn) var(--g), transparent); border-radius: 2px; }
+.turn .against { background: none; box-shadow: inset 0 -3px color-mix(in srgb, var(--attn) var(--g), transparent); }
+.changed .parted.glanced, .changed .parted.against, .changed .parted.later { color: inherit; outline: 1.5px solid var(--off); }
+.changed .parted.later { background: none; }
+.turn .unseen { opacity: .4; }
+.turn .later { opacity: .45; }
+.flash { animation: flash 1.1s ease-out; }
+@keyframes flash { from { outline: 3px solid var(--attn); outline-offset: 3px; } to { outline: 3px solid transparent; outline-offset: 9px; } }
+@media (max-width: 1240px) { .gaze { padding-inline: 14px; } }
