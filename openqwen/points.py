@@ -207,6 +207,11 @@ class FinalTap(Tap):
         return self.at("final", inner(x))
 
 
+def down_width(mlp):
+    """How many neurons a feed-forward part (or each expert) has."""
+    return mlp.up_proj.weight.shape[-2]
+
+
 def _tapped_call(self, *args, **kwargs):
     """The call of a tapped module: through its taps, the last one outermost."""
     own = type(self).__mro__[1].__call__
@@ -269,6 +274,7 @@ class Points:
     def __init__(self, language_model):
         self.model = language_model
         self.names = []  # every point, in the order of the forward pass as far as one line can say it
+        self.parts = {}  # layer number -> how many heads, neurons (of one expert, if there are experts), experts, shared; ple
         self.norms = {}  # layer number (None: after the last layer) -> the names of its norms
         self.seen = {}
         self.listeners = {}
@@ -325,9 +331,12 @@ class Points:
             self._add(f"L{n}.route", route)
             self._add(f"L{n}.experts", (mlp.switch_mlp, partial(ExpertsTap, self, n, mlp)), route)
             shared = partial(NeuronsTap, self, n, mlp, True)
+            sizes = {"neurons": down_width(mlp.switch_mlp), "experts": mlp.num_experts, "shared": down_width(mlp.shared_expert)}
             self._add(f"L{n}.shared", (mlp.shared_expert.down_proj, shared), mlp_spots[0])
         else:
+            sizes = {"neurons": down_width(mlp), "experts": 0, "shared": 0}
             self._add(f"L{n}.neurons", (mlp.down_proj, partial(NeuronsTap, self, n, mlp, False)))
+        self.parts[n] = {"heads": heads, **sizes, "ple": "ple" in layer}
         self._add(f"L{n}.mlp.out", *mlp_spots)
         self._add(f"L{n}.out", (layer, whole))
 

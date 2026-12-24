@@ -8,7 +8,7 @@ from openqwen.points import Points
 MODELS = {
     "qwen4": tiny.qwen4,
     "qwen4, 4 bits": lambda: tiny.qwen4(bits=4),
-    "qwen3.5": tiny.qwen35,
+    "qwen3.5": lambda: tiny.qwen35(mx.bfloat16),
     "qwen3.5 experts": tiny.qwen35_experts,
 }
 

@@ -100,7 +100,7 @@ def qwen4(bits=None, **changes):
     return shake(LanguageModel(TextConfig(**dict(QWEN4, **changes)), WHOLE), bits=bits)
 
 
-def qwen35(dtype=mx.bfloat16):
+def qwen35(dtype=mx.float32):
     from mlx_vlm.models.qwen3_5.config import TextConfig
     from mlx_vlm.models.qwen3_5.language import LanguageModel
 
