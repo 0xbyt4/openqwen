@@ -54,7 +54,7 @@ export function wrap(pen, text, width, most) {
   const lines = [];
   for (const paragraph of text.trim().split("\n")) {
     let line = "";
-    for (let word of paragraph.split(/(?<=\s)/)) {
+    for (let word of paragraph.trimStart().split(/(?<=\s)/)) {
       while (pen.measureText(word).width > width) { // a word longer than a line, or a script without spaces
         let n = word.length;
         while (n > 1 && pen.measureText(line + word.slice(0, n)).width > width) n--;
@@ -97,14 +97,20 @@ export async function picture(name, value) {
   pen.fillStyle = ink.line;
   pen.fillRect(M, y, wide, 1);
   y += 20;
-  const most = Math.floor((H - M - 40 - y - 30) / 27);
+  // the largest letters with which both answers fit; when none do, the smallest, and the text is cut
+  const room = H - M - 40 - y - 30, both = [value.normal, value.changed].filter(Boolean);
+  const big = [30, 26, 22, 19].find((s) => {
+    pen.font = `400 ${s}px ${text}`;
+    return both.every((t) => wrap(pen, t, half, 99).length * s * 1.42 <= room);
+  }) ?? 19;
+  const high = big * 1.42, most = Math.floor(room / high), font = `400 ${big}px ${text}`;
   if (value.normal) {
     say("NORMAL", M, y, `700 14px ${plate}`, ink.muted, half, 20, 1);
-    say(value.normal || "(nothing)", M, y + 28, `400 19px ${text}`, ink.ink, half, 27, most);
+    say(value.normal || "(nothing)", M, y + 28, font, ink.ink, half, high, most);
   }
   const x = value.normal ? M + half + 32 : M;
   say(value.off.length ? "CHANGED" : "NOTHING OUT", x, y, `700 14px ${plate}`, ink.off, half, 20, 1);
-  say(value.changed || "(nothing)", x, y + 28, `400 19px ${text}`, ink.ink, half, 27, most);
+  say(value.changed || "(nothing)", x, y + 28, font, ink.ink, half, high, most);
   const mx = W - M - mapWide;
   map(pen, value.shape, value.off, mx, M, mapWide * 0.95, H - 2 * M - 92, ink);
   say(value.off.length ? `Out: ${value.off.join(", ")}` : "Nothing was out.", mx, H - M - 74, `400 13px ui-monospace, Menlo, monospace`, ink.off, mapWide, 18, 4);

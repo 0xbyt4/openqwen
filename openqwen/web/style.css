@@ -141,7 +141,7 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(400p
 .row { height: var(--row); transition: transform .22s cubic-bezier(.3, 1.4, .5, 1); border-radius: 3px; }
 .row:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
 .row.out { transform: translateX(11px); }
-.row { scroll-margin-top: 26px; }
+.row { scroll-margin-top: 32px; }
 .row.open { background: color-mix(in srgb, var(--attn) 14%, transparent); }
 .num { font: 700 12px/1 var(--plate); text-align: right; color: var(--muted); cursor: pointer; }
 .row.full .num { color: var(--ink); }
