@@ -300,7 +300,6 @@ from these files without the model, so the map can be read while the model answe
   three draws of as many experts of the same layers that are together called as often on all words (`busy`), and three that are called as often on
   the group's own words (`alike`). Only a group that does more harm than both, and far more on its own kind than elsewhere, is called real.
 
-<<<<<<< HEAD
 ## The hunt
 
 `openqwen/hunt.py`. The question: which are the fewest parts whose removal takes a word out of an answer, and what else goes with them?
@@ -325,7 +324,6 @@ other words; for a question of the person's own only the same text counts. A wor
 
 The hunt asks without thinking and at temperature 0. It ends when the time is over, when nothing helps any more, or when it is stopped, and
 then says how near it came.
-=======
 ## States of one run in another
 
 `openqwen/patch.py`. One run gives: a listener keeps the value at a point for each word. Another run takes: a listener at the same point hands
@@ -398,7 +396,6 @@ Events: `{"event": "start", "giver", "taker" (both own answers), "between" (how 
 compare the chances at one place, `at`: where the two own answers part, or where the new answer leaves both, if that comes first. Up to there all three have
 said the same words. (At the first word they often say the same: "The capital of ...") 1 is the same chances, 0 nothing in common. The two do not
 add up to 1: a word that is neither's has both near 0. `says` compares whole texts.
->>>>>>> work/join
 
 ## HTTP
 
