@@ -3,14 +3,13 @@
 import json
 import unittest
 
-from tests import tiny
-from tests.test_look import inside
-
 import mlx.core as mx
 import numpy as np
 
 from openqwen import gaze, habits
 from openqwen.inside import Inside
+from tests import tiny
+from tests.test_look import inside
 
 TOKENS = tiny.TOKENS * 3
 AT = 60  # the said word; the model stands at the word before it

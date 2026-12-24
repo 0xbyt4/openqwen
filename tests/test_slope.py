@@ -5,13 +5,12 @@ import unittest
 import mlx.core as mx
 import numpy as np
 
-from tests import tiny
-from tests.words import Words
-
 from openqwen.inside import Inside
 from openqwen.points import Points
 from openqwen.slope import SHARED, Trail, slopes
 from openqwen.switches import Switches
+from tests import tiny
+from tests.words import Words
 
 
 def inside_of(model):
