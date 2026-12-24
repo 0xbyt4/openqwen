@@ -17,6 +17,7 @@ from openqwen.store import KINDS, NAME_LIMIT, Store
 
 WEB = Path(__file__).parent / "web"
 BODY_LIMIT = 8_000_000
+READS = ("neuron", "look", "gaze", "mattered", "habits")  # jobs that the page sends by itself while the person looks around
 TYPES = {".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml"}
 SAFE = {
     "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
@@ -154,8 +155,8 @@ class Model:
     def ask(self, job: dict) -> Iterator[dict | None]:
         """Send one job and give its messages as they come; None about once a second while there is nothing to tell."""
         with self.lock:
-            # The page asks what a neuron does by itself, while the person looks around. Their question must not be refused for it.
-            self.lock.wait_for(lambda: self.state != "running" or self.job not in ("neuron", "look"), timeout=60)
+            # The person's own question must not be refused for one of these.
+            self.lock.wait_for(lambda: self.state != "running" or self.job not in READS, timeout=60)
             if self.state == "loading":
                 raise Refused("The model is still loading.")
             if self.state == "running":
@@ -347,6 +348,25 @@ def look_job(body: dict) -> dict:
     return {"op": "look", "tokens": tokens, "position": position, "off": addresses(body)}
 
 
+def gaze_job(body: dict, op: str) -> dict:
+    """What a head, a layer or all layers looked back at ("gaze"), and what their words did to the said word ("mattered")."""
+    job = look_job(body)
+    about: dict = {"off": job.pop("off"), "push": pushes(body.get("push", []))}
+    for key in ("start", "layer", "head"):
+        value = body.get(key)
+        if value is not None and (type(value) is not int or value < 0):
+            raise Refused(f"'{key}' must be a whole number.", 400)
+        about[key] = value
+    if op == "gaze":
+        about["texts"] = body.get("texts") is True
+    elif body.get("places") is not None:
+        places = body["places"]
+        if not isinstance(places, list) or not 0 < len(places) <= 100 or not all(type(p) is int and p >= 0 for p in places):
+            raise Refused("'places' must be a list of up to 100 places.", 400)
+        about["places"] = places
+    return {**job, "op": op, "about": about}
+
+
 def find_job(body: dict) -> dict:
     kind = body.get("kind")
     about: dict = {"off": addresses(body), "limit": int(number(body.get("limit"), 1, 500, 60))}
@@ -502,6 +522,13 @@ class Handler(BaseHTTPRequestHandler):
                 self.stream(run_job(self.fields()))
             case ["api", "look"]:
                 self.reply(app.model.answer(look_job(self.fields())))
+            case ["api", "gaze"]:
+                self.reply(app.model.answer(gaze_job(self.fields(), "gaze")))
+            case ["api", "mattered"]:
+                self.reply(app.model.answer(gaze_job(self.fields(), "mattered")))
+            case ["api", "habits"]:
+                self.body()
+                self.reply(app.model.answer({"op": "habits"}))
             case ["api", "find"]:
                 self.reply(app.model.answer(find_job(self.fields())))
             case _:

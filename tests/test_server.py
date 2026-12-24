@@ -103,6 +103,19 @@ class Work(WithServer):
         self.assertEqual(self.web.call("POST", "/api/unload", {})[1]["state"], "empty")
         self.assertFalse(process.is_alive())
 
+    def test_a_look_back_and_its_mistakes(self) -> None:
+        self.load()
+        ids = [e["id"] for e in self.web.events({"messages": ASK}) if e["event"] == "token"]
+        ask = {"tokens": ids, "position": 5, "start": 2}
+        for layer, head in ((None, None), (4, None), (4, 3)):
+            status, seen = self.web.call("POST", "/api/gaze", {**ask, "layer": layer, "head": head, "texts": True})
+            self.assertEqual((status, len(seen["looked"]), len(seen["texts"])), (200, 5, len(ids)))
+            self.assertEqual(self.web.call("POST", "/api/mattered", {**ask, "layer": layer, "head": head, "places": [1]})[1]["rows"][0]["place"], 1)
+        self.assertTrue(self.web.call("POST", "/api/habits", {})[1]["heads"])
+        for wrong in ({"position": 0}, {"layer": "4"}, {"head": -1}, {"off": "L4"}, {"push": [1]}):
+            self.assertEqual(self.web.call("POST", "/api/gaze", {**ask, **wrong})[0], 400, wrong)
+        self.assertEqual(self.web.call("POST", "/api/mattered", {**ask, "places": []})[0], 400)
+
     def test_compare_names_the_first_word_that_differs(self) -> None:
         self.load()
         events = self.web.events({"messages": ASK, "off": ["L1-12.attn"], "compare": True})
