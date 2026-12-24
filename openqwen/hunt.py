@@ -464,7 +464,11 @@ class Hunt:
             tried = self.tryout(rows)
             if tried is None:
                 return parts
-            parts = next(row for row, looks in zip(rows[::-1], tried[::-1]) if self.met(looks))
+            # One set can come out a little otherwise in another batch, so none of the rows may hold.
+            row = next((row for row, looks in zip(rows[::-1], tried[::-1]) if self.met(looks)), None)
+            if row is None:
+                return parts
+            parts = row
         return parts
 
     def tryout(self, sets):
