@@ -328,7 +328,7 @@ async function run(body, sides, grow, told = {}) {
       else if (e.event === "parted") told.said = e.said;
       else if (e.event === "start") prompt = e.ids ?? null;
       else if (e.event === "token") { sides[e.side].tokens.push(e); grow(e.side); }
-      else if (e.event === "end") { sides[e.side].end = e.reason; sides[e.side].seconds = e.seconds; grow(e.side); }
+      else if (e.event === "end") { sides[e.side].end = e.reason; sides[e.side].seconds = e.seconds; sides[e.side].again = e.again; grow(e.side); }
       else if (e.event === "error") throw new Error(e.text);
     }
   } finally {
