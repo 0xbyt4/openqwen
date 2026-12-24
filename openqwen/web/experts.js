@@ -311,7 +311,7 @@ export class Experts {
     if (!size) return h("p", null, h("b", null, "None. "), `No expert was called at least twice as often for ${group.what} as elsewhere, in a way that chance does not explain.`);
     if (group.key === "quiet") return h("p", null, h("b", null, `${n0(size)} experts were never called on six subjects. `), `On three new ones (${n0(group.told_words)} words) ${n0(group.hold)} of them were silent again. Another language or trade may call them.`);
     return h("p", null, h("b", null, `${n0(size)} experts were called at least twice as often for ${group.what} as ${this.#base(group)}, on six subjects. `),
-      `On three new ones (${n0(group.told_words)} such words) ${n0(group.hold)} were again. Chance alone would choose ${group.by_chance < 1 ? "less than one" : n0(Math.round(group.by_chance))}.`);
+      `On three new ones (${n0(group.told_words)} such words) ${n0(group.hold)} were again. With the texts mixed up at random ${group.by_chance < 1 ? "less than one" : n0(Math.round(group.by_chance))} would be chosen.`);
   }
 
   #base = (g) => (["numbers", "marks", "first"].includes(g.key) ? "for the other words of the same texts" : "for any other kind of text");
