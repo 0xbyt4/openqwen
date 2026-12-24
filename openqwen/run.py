@@ -7,6 +7,7 @@ import mlx.core as mx
 from openqwen.push import pushes
 from openqwen.switches import Switches
 from openqwen.talk import FREE, NORMAL, ONCE, Reading, Said, Words
+from openqwen.when import Clock, Story, inside_thought, marks, remember
 
 LIKELIEST = 5
 ENDED = ("stop", "length")  # an answer that was not broken off
@@ -89,8 +90,9 @@ class Answer:
         self.words = Words(_prompt(lab, messages, self.settings["thinking"]))
         # Whatever makes a listener comes from `off` or from `changes`, and so it is in the key. There is no `seed` to be had here.
         changes = {name: value for name, value in self.settings.items() if name not in FREE}
-        switches = Switches(off, lab.points)
-        self.pairs = switches.pairs + pushes(lab, changes["push"])
+        clock = Clock(lab, self.words.ids)
+        switches = Switches(off, lab.points, clock)
+        self.pairs = clock.pairs(switches.pairs + pushes(lab, changes["push"], clock))
         rest = {name: value for name, value in changes.items() if value != DEFAULTS[name]}
         self.key = lab.talk.key(switches.texts, rest, self.pairs)
         heat = self.settings["temperature"]
@@ -114,6 +116,7 @@ class Answer:
 
     def events(self, stop):
         yield {"event": "start", "prompt_tokens": len(self.words.ids), "ids": self.words.ids}
+        remember(self.lab, self.words.ids)
         known = self.lab.talk.get("said", self.words.packed, self.luck) if self.key == NORMAL else None
         if known is not None and (known.reason == "stop" or self.settings["max_tokens"] <= len(known.events)):
             yield from self._again(known, stop)
@@ -151,8 +154,9 @@ class Answer:
         start = time.perf_counter()
         spent = 0.0  # without the time of the other side
         text = Text(self.lab.tokenizer)
-        opened, closed = (self.lab.tokenizer.convert_tokens_to_ids(t) for t in ("<think>", "</think>"))
-        thinking = _inside(self.words.ids, opened, closed)
+        opened, closed = marks(self.lab)
+        thinking = inside_thought(self.words.ids, opened, closed)
+        story = Story(opened, closed, thinking)
         key = mx.random.key(self.settings["seed"])
         reason, count = "length", 0
         reading = Reading(self.lab.talk, self.key, self.words, self.pairs)
@@ -191,9 +195,11 @@ class Answer:
                 "thinking": thinking,
                 "p": self.chance(token),
                 "top": likeliest,
+                "when": story.label,
             }
             events.append(event)
             yield dict(event)
+            story.say(token)
             count += 1
         if reason in ENDED and self.key == NORMAL:
             self.lab.talk.put(Said(events, reason, self.said, first, hidden), "said", self.words.packed, self.luck)
@@ -253,14 +259,6 @@ class Text:
             return ""
         self.known, self.given = self.given, len(self.ids)
         return now[len(before) :]
-
-
-def _inside(ids, opened, closed):
-    """Whether the prompt ends inside a thought."""
-    for token in reversed(ids):
-        if token in (opened, closed):
-            return token == opened
-    return False
 
 
 def _prompt(lab, messages, thinking):

@@ -172,14 +172,17 @@ class TalkTest(unittest.TestCase):
 
         def answer(start):
             answer = Answer(self.lab, TALK, ["L2.mlp"], {"max_tokens": 5})
-            (point, off), points = answer.pairs[0], self.lab.points
+            (point, off), begin = answer.pairs[0], []
+
+            def words(name, value, about):
+                begin[:] = [about["start"]]
 
             def listener(name, value, about):
-                places = points.place + mx.arange(value.shape[1])[None, :, None]
+                places = begin[0] + mx.arange(value.shape[1])[None, :, None]
                 return mx.where(places >= start, off(name, value, about), value)
 
-            listener.starts = start
-            answer.pairs, answer.key = [(point, listener)], ("from", start)
+            listener.starts = words.starts = start
+            answer.pairs, answer.key = [("words", words), (point, listener)], ("from", start)
             return list(answer.events(None))
 
         for start in (len(ids) + 2, 850, 40):
@@ -194,6 +197,20 @@ class TalkTest(unittest.TestCase):
                 read = got[-1]["read"]
                 self.assertEqual(read < 100, start > len(ids))
                 self.assertEqual(read < len(ids), start > 100)
+
+    def test_times_and_noise(self):
+        """A timed switch leaves no state, but it takes the normal model's up to its first word. Noise is the same however it is cut."""
+        kinds = ["L2.mlp@3-", "L2.mlp@think", "L4.attn@read", "L2.mlp~0.5#7", "L4.mlp~1@2-", "L3.norm.self_attn.indexer.k_layernorm~1"]
+        for thinking in (False, True):
+            for off in kinds:
+                with self.subTest(off, thinking=thinking):
+                    for count in (3, 5):
+                        events = self.ask(TALK[:count], [off], thinking=thinking)
+                        self.same(events, self.fresh(TALK[:count], [off], thinking=thinking))
+                    timed = "@" in off
+                    self.assertEqual(self.ends(events)["changed"]["read"] < 200, not timed or "read" not in off)
+        keys = {name[1] for name in self.lab.talk.items if name[0] == "state"}
+        self.assertEqual(keys, {NORMAL, *(((off,), "{}") for off in kinds if "@" not in off)})
 
     def test_luck_and_length(self):
         self.ask(temperature=1.0, seed=3, max_tokens=8)

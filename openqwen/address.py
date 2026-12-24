@@ -9,19 +9,27 @@
 Layers count from 1, the rest from 0. A range can stand for each number: `L1-40.E0-255.N3`. A range stays a range here: it is never
 written out, however many parts it names.
 
-An address alone means off. Two endings say something else:
+An address alone means off. Three endings say something else:
 
     L12.mlp*2      the part's work, times two. *0 is off, *-1 turns it round
     L12.N401=8     the neuron holds this value on every word (neurons only)
+    L12~0.5        noise, half as large as the part's own work (noise.py). ~0.5#7 draws it with the seed 7
+
+A time can stand after all of these: `L12.attn@think`, `L12.mlp*2@10-`, `L12~0.5@answer` (when.py).
 """
 
 import math
 import re
 from dataclasses import dataclass, replace
 
+from openqwen.when import When, WhenError
+from openqwen.when import parse as parse_when
+
 RANGE = r"\d+(?:-\d+)?"
 NUMBER = r"-?(?:\d+(?:\.\d*)?|\.\d+)"
-ENDING = re.compile(rf"^(?P<where>[^*=]+?)(?:\*(?P<times>{NUMBER})|=(?P<hold>{NUMBER}))?$")
+ENDING = re.compile(
+    rf"^(?P<where>[^*=~@]+?)(?:\*(?P<times>{NUMBER})|=(?P<hold>{NUMBER})|~(?P<noise>{NUMBER})(?:#(?P<seed>\d{{1,9}}))?)?(?:@(?P<when>.*))?$"
+)
 WHERE = [
     (re.compile(rf"^{pattern}$"), kind)
     for pattern, kind in [
@@ -56,6 +64,9 @@ class Address:
     name: str = ""  # of a norm
     times: float = 0.0
     hold: float | None = None
+    noise: float | None = None  # then `times` is 1
+    seed: int = 0
+    when: When | None = None  # None: always
 
     @property
     def where(self):
@@ -80,8 +91,12 @@ class Address:
 
     def __str__(self):
         if self.hold is not None:
-            return f"{self.where}={self.hold:g}"
-        return self.where if self.times == 0 else f"{self.where}*{self.times:g}"
+            change = f"={self.hold:g}"
+        elif self.noise is not None:
+            change = f"~{self.noise:g}" + (f"#{self.seed}" if self.seed else "")
+        else:
+            change = "" if self.times == 0 else f"*{self.times:g}"
+        return self.where + change + (f"@{self.when}" if self.when else "")
 
 
 def _say(numbers):
@@ -116,6 +131,16 @@ def parse(text):
         raise AddressError(
             f"{text or 'An empty text'} is not an address. Examples: L12, L12.attn, L12.attn.H3, L12.N401."
         )
+    if ending["when"] is not None:
+        try:
+            address = replace(address, when=parse_when(ending["when"]))
+        except WhenError as error:
+            raise AddressError(f"{text}: {error}") from error
+    if ending["noise"] is not None:
+        noise = _number(ending["noise"], text)
+        if noise < 0:
+            raise AddressError(f"{text}: noise has no direction, so its size is not below zero.")
+        return replace(address, noise=noise, seed=int(ending["seed"] or 0), times=1.0)
     if ending["hold"] is not None:
         if kind not in NEURONS:
             raise AddressError(f"{text}: only a neuron can hold a value. Use *2 to make a part stronger.")
@@ -128,7 +153,7 @@ def parse(text):
 
 
 def _number(text, address):
-    value = float(text)
+    value = float(f"{float(text):g}")  # as the normal form says it, so that a kept address does the same again
     if not math.isfinite(value) or abs(value) > 1e6:
         raise AddressError(f"{address}: the number is too large.")
     return value + 0.0
