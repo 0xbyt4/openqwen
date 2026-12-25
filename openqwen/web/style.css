@@ -234,11 +234,10 @@ summary { cursor: pointer; }
 .map-panel progress { accent-color: var(--mlp); vertical-align: -2px; width: 130px; }
 .map-head, .map-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .map-head .peg { color: var(--mlp); }
-.map-face { display: grid; grid-template-columns: minmax(0, 11fr) minmax(0, 9fr); gap: 4px 22px; }
+.map-face { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 4px 22px; }
 .map-face > div { display: grid; gap: 5px; align-content: start; }
 .map-face .word { display: inline-block; margin-bottom: 2px; }
-.map-kinds { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 3px; font-size: 10.5px; color: var(--muted); text-align: center; }
-.map-kinds > span { overflow: hidden; }
+.map-kinds { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 2px; font-size: 9.5px; color: var(--muted); text-align: center; }
 .map-kinds b { display: block; color: var(--ink); font-weight: 600; white-space: nowrap; }
 .map-kinds .bar-box { height: 26px; display: flex; align-items: end; border-bottom: 1px solid var(--line); }
 .map-kinds i { display: block; width: 100%; background: var(--mlp); }

@@ -58,6 +58,10 @@ export function marksOf(turn) {
   return found;
 }
 
+/** Long texts: one word after a prompt of 1,529 tokens had a chance of 56% to 92%, depending only on the size of the pieces in which the prompt was read. */
+export const LONG = 1000;
+export const longWords = (turn) => ((turn.prompt?.length ?? 0) > LONG ? "This talk is long, and chances are only rough here: in a test they moved by a third with the way the text was read." : "");
+
 /** One sentence that says what the switch did, from the two rows of tokens alone. */
 export function verdict(turn) {
   const a = turn.normal?.tokens, b = turn.changed?.tokens;

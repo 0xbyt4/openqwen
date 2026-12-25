@@ -129,7 +129,7 @@ class Planted(unittest.TestCase):
         self.assertEqual(len(asked), 45 + 270 - 30)  # the set that was done is not measured again
         self.assertAlmostEqual(result["own"]["off"], 1.06, places=3)
         self.assertAlmostEqual(result["rest"]["off"], 0.06, places=3)
-        self.assertIn("the group is real", result["verdict"])
+        self.assertIn("The group is real", result["verdict"])
         self.assertEqual(self.map.weighed("code"), json.loads(json.dumps(result)))
         with tempfile.TemporaryDirectory() as folder:
             dull = plant(folder).weigh("code", loss(0.0), lambda e: None, None)
@@ -205,11 +205,11 @@ class OnAModel(unittest.TestCase):
             calls.weigh(look, "", "code", lambda e: None, None)
         finally:
             atlas.Map = library
-        message = as_message(look, FEWER[0].body)
-        logits = look.forward(message.tokens, off=["L2.E1"], logits=True).astype(mx.float32)
+        tokens, begin = calls.as_answer(look, FEWER[0].body)
+        self.assertEqual(tokens[begin:], look.encode(FEWER[0].body))
+        logits = look.forward(tokens, off=["L2.E1"], logits=True).astype(mx.float32)
         logs = np.array(logits - mx.logsumexp(logits, axis=-1, keepdims=True))
-        body = [i for i, kind in enumerate(message.kinds) if kind != "frame"]
-        by_hand = [-logs[i, message.tokens[i + 1]] for i in body[:-1]]
+        by_hand = [-logs[i, tokens[i + 1]] for i in range(begin, len(tokens) - 1)]
         np.testing.assert_allclose(seen["loss"], by_hand, atol=1e-4)
 
 

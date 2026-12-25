@@ -184,7 +184,7 @@ export class Experts {
     const wide = this.canvas.clientWidth, count = this.count, off = this.hooks.off();
     if (!this.isOpen || !wide || !off || !this.order) return;
     const free = this.box.clientHeight - this.chips.offsetHeight - this.line.offsetHeight - LEAST_PANEL - 34;
-    const row = this.row = Math.max(10, Math.min(20, Math.floor(free / this.layers.length)));
+    const row = this.row = Math.max(8, Math.min(20, Math.floor(free / this.layers.length)));
     const line = Math.ceil(count / 2), left = this.left = 24, step = this.step = (wide - left) / line;
     const pen = sharp(this.canvas, wide, row * this.layers.length + 2);
     const high = (row - 2) / 2, gap = step > 6 ? 1 : 0.6;
@@ -342,7 +342,7 @@ export class Experts {
   /** The proof: how the chance of the right next word changed on each kind of text, and the same for experts drawn by lot. */
   #result(r) {
     const lot = (row) => { const all = (row.busy ?? row.any).map((x) => Math.exp(-x)); return `${Math.min(...all).toFixed(2)} to ${Math.max(...all).toFixed(2)}`; };
-    return [h("p", null, r.verdict),
+    return [h("p", null, h("strong", null, r.verdict.split(/(?<=\.) /, 1)[0]), r.verdict.slice(r.verdict.split(/(?<=\.) /, 1)[0].length)),
       h("table.map-lost", null, h("caption.faint", null, "The chance of the right next word without them, against before"),
         h("tbody", null,
           h("tr", null, h("th", { scope: "row" }, "on"), r.rows.map((w) => h(w.own ? "th.own" : "th", { scope: "col" }, w.name))),

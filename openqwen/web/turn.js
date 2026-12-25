@@ -2,7 +2,7 @@
 
 import { fill, h } from "./dom.js";
 import { altered, change, format, parse, where } from "./address.js";
-import { differAt, during, idle, verdict } from "./talk.js";
+import { differAt, during, idle, longWords, verdict } from "./talk.js";
 import { parseTime, timeWords } from "./time.js";
 
 export const some = (off, n = 3) => (off.length <= n ? off.join(", ") : `${off.slice(0, n).join(", ")} and ${off.length - n} more`);
@@ -109,7 +109,7 @@ export class TurnView {
     if (turn.error) fill(this.verdict, h("span.wrong", null, turn.error));
     else if (done) {
       const late = idle(turn);
-      this.verdict.textContent = [verdict(turn), late.length && `${some(late)} had nothing to do: no word was said in that time.`].filter(Boolean).join(" ");
+      this.verdict.textContent = [verdict(turn), late.length && `${some(late)} had nothing to do: no word was said in that time.`, longWords(turn)].filter(Boolean).join(" ");
       if (turn.normal && turn.changed) this.mark();
     }
   }

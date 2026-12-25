@@ -11,10 +11,11 @@ web files. The talk is on the left, the inside of the model on the right.
 4. **Look**: for any word of an answer, what the model would have said after each layer.
 5. **Find neurons**: by address, by a text that makes them fire, by the difference between two texts, or by the words
    that they push towards. Then switch them off and see what changes.
-6. **Meet the experts**: a map of all of them lights up while an answer is written; pull out all that are called for code.
-7. **Pour it a drink**, or change a part only for a time: while it thinks, on the words 12 to 20, from a pressed word on.
-8. **Find the damage** of a changed answer, layer by layer, and **transplant** one question's thought into the answer to another.
-9. **Keep** a set of switches under a name (a recipe) and load it again.
+6. **Hunt**: press a word of an answer, and the program looks for the fewest parts whose removal takes it away.
+7. **Meet the experts**: a map of all of them lights up while an answer is written; pull out all that are called for code.
+8. **Pour it a drink**, or change a part only for a time: while it thinks, on the words 12 to 20, from a pressed word on.
+9. **Find the damage** of a changed answer, layer by layer, and **transplant** one question's thought into the answer to another.
+10. **Keep** a set of switches under a name (a recipe) and load it again.
 
 ## Addresses
 
@@ -101,8 +102,12 @@ template lets the model begin for the last time.
 of a small state and a large one, in every layer and both families. The thing is what the address names: the row that leaves a layer or a part; one head's
 output; one expert's neurons; one neuron's own value; for a `route` the spread of the router's scores, which sends words to other experts while
 the experts stay sober. A range means each member by itself. In Qwen4 each of the four streams gets a draw of its own times its own
-size: its streams point different ways (cosine near 0.26 in the middle layers), and 0.5 on each came out as 0.41 to 0.61 behind the model's
-last mixer; one draw for all four as 0.64 to 0.82.
+size: its streams point different ways (cosine 0.18 to 0.32 from layer 4 to 37), and 0.5 on each came out behind the model's last mixer as 0.45 to
+0.60 up to layer 28 and 0.33 to 0.41 after it; one draw for all four as 0.69 to 0.81 and 0.55 to 0.68.
+
+How much is much: one layer alone takes a lot (half of an answer's words were lost at 2 to 4 on Qwen4, at 1 to 2 on the small model), all layers together
+little, and about the same in both models. Over the whole model 0.15 leaves nearly every answer in good sense, 0.2 brings slips, loops and odd claims, at 0.25
+few sentences hold, at 0.3 none did.
 
 A draw depends on the seed, the part and the token's place in the text, nothing else. So a recipe gives the same answer again, blocks do not matter,
 and the seed of `settings` (the luck of the words) has no part in it. The library itself rounds differently in other blocks.
@@ -155,6 +160,11 @@ lab.transplant(giver, taker, settings, emit, stop, layers, take, ...)  # the sta
 lab.neuron(address)                        # what is known of one neuron: the words that it pushes up and down
 ```
 
+- `hunt(messages, word, off, settings, emit, stop)`: see "The hunt". `settings`: `{"what": "neurons" | "heads" | "experts", "to": word or
+  null, "keep": [questions], "seconds"}`. Events: `{"event": "hunt", "step", "runs", ...}` with the steps `start` (`answer`), `others`
+  (`question`), `back` (`layer`), `try` (`count`, `set`, `p`, `says`, `met`), `again` (`answer`), `found` (`set`, `answer`, `broken`, `others`), `proof`
+  (`put_back`); the last one is `{"event": "hunted", "reason": "found" | "nothing" | "late" | "stopped", "set", "before", "after", "needed",
+  "others": [{"question", "before", "after", "same", "kept"}], "plain": {"places", "flips", "moved"}, "also", "nearest", "note"}`.
 - `anatomy()`: `{"model": {"name", "type", "layers", "hidden", "vocab", "bytes"}, "layers": [{"n": 12, "attention":
   "linear" | "full", "heads", "mlp": "dense" | "experts", "neurons", "experts", "shared": bool, "ple": bool, "norms":
   [...]}], "norms": [...], "neurons_total"}`.
@@ -208,7 +218,7 @@ with a time says `keeps = False` (nothing of its own is kept) and `starts` (up t
 
 **The layers below a change.** A model that is changed from layer 20 on does the same as the normal one in layers 1 to 19. So the normal model leaves
 what entered four of its layers, and the changed one starts at the nearest of them below its first change. This needs no second way
-through the model: the value is put in at `L17.in`, nobody asks for the layers below, and MLX does not compute what nobody asks for.
+through the model: the value is put in at the point `L17.in`, and the taps of the layers below hand their input on without computing.
 
 **Answers.** The normal answer to the same words with the same luck is told again, not computed. For the comparison only the last
 step of the model runs, from the kept state before it. A whole job that is asked for once more is told again too. The `end` event says what was done:
@@ -293,10 +303,35 @@ from these files without the model, so the map can be read while the model answe
 - Numbers, marks and first words of a sentence are compared with the other words of the same texts.
 - *Quiet* experts are those that no word of the six subjects called. Another language or trade may call them.
 - *What a call does not mean*: it does not say what the expert did with the word, or that the word needed it. So `weigh_experts` switches a
-  group off and measures the surprise (minus the logarithm of the chance) at every next word of the three subjects. It does the same with
+  group off and measures the surprise (minus the logarithm of the chance) at every next word of the three subjects, with each text
+  in the place of the model's own answer. (In the place of a person's message the chances of a chat model mean little.) It does the same with
   three draws of as many experts of the same layers that are together called as often on all words (`busy`), and three that are called as often on
   the group's own words (`alike`). Only a group that does more harm than both, and far more on its own kind than elsewhere, is called real.
 
+## The hunt
+
+`openqwen/hunt.py`. The question: which are the fewest parts whose removal takes a word out of an answer, and what else goes with them?
+
+1. **Estimate** (`slope.py`). One pass forward and one back give, for every neuron and head, its value times the slope of the word's log odds:
+   the first term of what switching it off would do. The way back goes layer by layer and computes each layer again, so it needs the memory
+   of one layer. Weights in four bits do not matter, only the states have slopes. The choice of experts and the blocks that Qwen4's full
+   attention reads are held as they are. Tested against small real steps on random models of every form: equal within 5%.
+2. **Try** (`trial.py`). The best parts are really switched off, many sets in one batch, from the first changed layer on. The set grows, and the
+   slopes are taken again after each growth, because other parts take over the work. When the word is no longer the likeliest, every part
+   that can be put back is put back.
+3. **Ask again**. The question is asked anew with the set off. A model can come to the same word another way ("Paris" becomes "The capital
+   of France is Paris"); that place then joins the hunt.
+4. **Look around**. Ten other questions, and those that the person asked before, are answered too. If the word that matters is lost in some (Berlin, 12, blue), these places join the hunt
+   as things to keep, and the search starts again, at most three times. The set that loses fewest other answers wins, then the smaller one.
+5. **Prove**. All that the page claims comes from real runs at temperature 0: the new answer, each part put back once (a part that is not missed stays
+   in the model), the other questions. Only the number about plain text comes from one pass over the ordinary text.
+
+"The fewest I found" is all that can be said: to prove that no smaller set exists one would have to try all of them. What is shown is that no
+single part of the set can be put back. An answer counts as "still there" when the word that matters is in it, also in
+other words; for a question of the person's own only the same text counts. A word that is only spelled wrong ("Shakespear") does not count as gone.
+
+The hunt asks without thinking and at temperature 0. It ends when the time is over, when nothing helps any more, or when it is stopped, and
+then says how near it came.
 ## States of one run in another
 
 `openqwen/patch.py`. One run gives: a listener keeps the value at a point for each word. Another run takes: a listener at the same point hands
@@ -381,6 +416,7 @@ Loopback only, `Host` and `Origin` checked. JSON; a run is a server-sent event s
 | `POST /api/load {folder}`, `POST /api/unload` | state |
 | `GET /api/anatomy` | `anatomy()`; there from the first second of a load, read from `config.json` alone |
 | `POST /api/run {messages, off, settings, compare}` | the events; with `compare` those of `lab.compare` |
+| `POST /api/hunt {messages, word, off, settings}` | the events of a hunt |
 | `POST /api/stop` | |
 | `POST /api/look`, `POST /api/find`, `GET /api/neuron/{address}` | as above |
 | `POST /api/gaze`, `POST /api/mattered`, `POST /api/habits` | `lab.gaze`, `lab.mattered`, `lab.habits` |

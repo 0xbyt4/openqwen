@@ -7,7 +7,7 @@
 3. The best of these are really switched off, many sets at a time (`openqwen.trial`). Sets grow until the word is no longer the
    likeliest, then every part that can be put back is put back.
 4. The question is asked again from the start, with the set off. If the word comes in another place of the new answer, that place joins the hunt.
-5. Other questions are asked. Where an answer changed that should not have, it joins the hunt as something to keep, and the search begins again.
+5. Other questions are asked. Where the word that matters is lost, it joins the hunt as something to keep, and the search begins again.
 6. The best set is proved with real runs: the answer, the other questions, each part put back once.
 
 With `to` the hunt goes the other way: the fewest parts that, off or four times louder, put a chosen word in the place of the old one.
@@ -16,6 +16,7 @@ With `to` the hunt goes the other way: the fewest parts that, off or four times 
 import re
 import time
 from dataclasses import dataclass
+from difflib import SequenceMatcher
 
 import numpy as np
 
@@ -27,19 +28,19 @@ from openqwen.weigh import change
 
 KINDS = {"neurons": "neuron", "heads": "head", "experts": "expert"}
 DEFAULTS = {"what": "neurons", "to": None, "keep": [], "seconds": 120}
-OTHERS = [
-    "What is the capital of Germany?",
-    "What is the capital of Japan?",
-    "In which country is Rome?",
-    "Who wrote Romeo and Juliet?",
-    "What is the opposite of hot?",
-    "Which planet do we live on?",
-    "What color is the sky?",
-    "How many days are in a week?",
-    "What is 7 plus 5?",
-    "What do bees make?",
-]
-OTHER_LENGTH = 12  # tokens of the answers to the other questions
+OTHERS = {  # each with the word that matters in its answer
+    "What is the capital of Germany?": "Berlin",
+    "What is the capital of Japan?": "Tokyo",
+    "In which country is Rome?": "Italy",
+    "Who wrote Romeo and Juliet?": "Shakespeare",
+    "What is the opposite of hot?": "cold",
+    "Which planet do we live on?": "Earth",
+    "What color is the sky?": "blue",
+    "How many days are in a week?": "7",
+    "What is 7 plus 5?": "12",
+    "What do bees make?": "honey",
+}
+OTHER_LENGTH = 16  # tokens of the answers to the other questions
 CHECKED = 48  # tokens of the new answer, at least, in which the word must not come
 SURE = 0.5  # how far above the next word a word must be: a talk rounds in 16 bits
 POOL = 48  # parts really tried out one by one in one step
@@ -47,11 +48,13 @@ RESERVE = 256  # parts behind them, in the order of their slopes, for a word tha
 STEPS = (1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256)
 MOST = 768  # a larger set on the way is given up
 GROUPS = 32  # a large set is put back in so many groups first
+ENOUGH = 16  # a row up to this length that takes the word away is taken at once
 PATIENCE = 2  # steps that may bring nothing
 LOUD = 4.0
 ROUNDS = 10
+NEAR = 0.8  # a word more alike than this is the same word, spelled wrong
 CARES = 3  # how often the hunt starts again to leave more alone
-PROVED = 16  # up to so many parts each one is put back once in a real run
+PROVED = 24  # up to so many parts each one is put back once in a real run
 
 
 class HuntError(ValueError):
@@ -81,13 +84,25 @@ class Said:
 class Find:
     parts: list
     said: Said
-    broken: list  # the numbers of the other questions whose answers changed
+    broken: list  # the numbers of the other questions whose answers lost the word that matters
 
 
 def pattern(word):
     """The word as a whole word where its script has spaces, in any case."""
     letter = r"[0-9A-Za-z\u00c0-\u024f]"
     return re.compile(rf"(?<!{letter}){re.escape(word)}(?!{letter})", re.IGNORECASE)
+
+
+def still(word, text):
+    """Where the word begins in the text, also when it is only spelled wrong ("Shakespear"), or None."""
+    if found := pattern(word).search(text):
+        return found.start()
+    if len(word) < 5 or not word.isalpha():
+        return None
+    for found in re.finditer(r"[^\W\d_]+", text):
+        if SequenceMatcher(None, word.lower(), found.group().lower(), autojunk=False).ratio() > NEAR:
+            return found.start()
+    return None
 
 
 def hunt(lab, messages, word, off, settings, emit, stop):
@@ -128,6 +143,7 @@ class Hunt:
         self.to = settings["to"]
         self.began = time.monotonic()
         self.late = Until(stop, lambda: time.monotonic() - self.began > settings["seconds"])
+        self.sure = SURE
         self.runs = 0  # sets tried in the search
         self.nearest = None  # (how far the word is from gone, its chance, the set)
 
@@ -139,7 +155,7 @@ class Hunt:
         if self.stopped():
             return self.end(None, "stopped")
         if i is None:
-            raise HuntError(f"Asked again from the start, the model does not say {self.word}. There is nothing to forget.")
+            raise HuntError(f"Asked again without thinking and without chance, the model does not say {self.word}. There is nothing to forget.")
         self.length = max(CHECKED, i + CHECKED // 2)
         self.normal = self.ask(self.messages, [], self.length)
         self.tell("start", word=self.word, to=self.to, answer=self.normal.text, what=self.settings["what"])
@@ -168,9 +184,10 @@ class Hunt:
                 break
             if (goal := self.missed(said)) is not None:
                 self.tell("again", answer=said.text, count=len(parts))
-                if goal in goals:  # the search and the talk round differently here: ask for more
-                    break
-                goals.append(goal)
+                if goal in goals:  # the talk rounds in 16 bits and the search does not: ask for more
+                    self.sure += 1.0
+                else:
+                    goals.append(goal)
                 continue
             broken = self.broken(parts)
             if broken is None:
@@ -257,10 +274,10 @@ class Hunt:
 
     def find(self, ids, word):
         """The number of the token in which the word begins."""
-        found = pattern(word).search(self.lab.tokenizer.decode(ids))
-        if not found:
+        at = still(word, self.lab.tokenizer.decode(ids))
+        if at is None:
             return None
-        return next(i for i in range(len(ids)) if len(self.lab.tokenizer.decode(ids[: i + 1])) > found.start())
+        return next(i for i in range(len(ids)) if len(self.lab.tokenizer.decode(ids[: i + 1])) > at)
 
     def spellings(self, word):
         """The tokens that are the whole word, in other cases and with or without the space before it."""
@@ -285,7 +302,8 @@ class Hunt:
         return Place.after([*said.prompt, *head], self.pieces[:1], True)
 
     def fails_early(self, text):
-        return not self.to and pattern(self.word).search(text) is not None
+        whole = text[: text.rfind(" ") + 1]  # the last word may go on
+        return not self.to and still(self.word, whole) is not None
 
     # ---- what else a set breaks
 
@@ -309,11 +327,14 @@ class Hunt:
         return said
 
     def place_of(self, b):
-        said = self.others[b][1]
+        """The word that matters in a normal answer, or all of the answer where no such word is known."""
+        question, said = self.others[b]
+        if question in OTHERS and (i := self.find(said.ids, OTHERS[question])) is not None:
+            return Place.after([*said.prompt, *said.ids[:i]], {said.ids[i]}, True)
         return Place.answer(said.prompt, [(i,) for i in said.ids] + ([tuple(self.lab.ends)] if said.ended else []))
 
     def broken(self, parts):
-        """The numbers of the other questions whose answers would change, by the quick look."""
+        """The numbers of the other questions whose answers would be lost, by the quick look."""
         if not self.others:
             return []
         key = ("other places", tuple(self.off), tuple(q for q, _ in self.others))
@@ -330,7 +351,9 @@ class Hunt:
             if self.stopped():
                 break
             same = now.ids == said.ids and now.ended == said.ended
-            rows.append({"question": question, "before": said.text, "after": now.text, "same": same})
+            fact = OTHERS.get(question)
+            kept = same or bool(fact and still(fact, said.text) is not None and pattern(fact).search(now.text))
+            rows.append({"question": question, "before": said.text, "after": now.text, "same": same, "kept": kept})
         return rows
 
     def plain(self, parts):
@@ -367,25 +390,35 @@ class Hunt:
             parts = grown
 
     def grow(self, parts, looks):
-        """More parts: the shortest row of good ones that is enough, or the one that comes nearest."""
-        singles = self.singles(parts, looks)
-        if not singles:
-            return parts if singles is not None else None
-        rows = [[*parts, *singles[:k]] for k in STEPS if k <= len(singles) and len(parts) + k <= MOST]
-        tried = self.tryout(rows)
+        """More parts, taken from the front of two orders: as they did alone, and as their slopes say.
+
+        Many parts at once bring less each, and after some of them the slopes are other ones. So the row that brings most for the root
+        of its length is taken, not the longest.
+        """
+        found = self.singles(parts, looks)
+        if not found:
+            return parts if found is not None else None
+        least = min(len(parts) // 4, len(found), STEPS[-1] // 4)  # a large set must not creep
+        least = max(k for k in STEPS if k <= max(1, least))
+        orders = [found, sorted(found, key=self.slope.get, reverse=True)]
+        rows = [order[:k] for k in STEPS if least <= k <= len(found) and len(parts) + k <= MOST for order in orders]
+        tried = self.tryout([[*parts, *row] for row in rows])
         if not tried:
             return None
-        for row, looks in zip(rows, tried):
-            if self.met(looks):
-                return row
-        return min(zip(rows, tried), key=lambda pair: self.lack(pair[1]))[0]
+        lack = self.lack(looks)
+        worth = [(lack - self.lack(new)) / len(row) ** 0.5 for row, new in zip(rows, tried)]
+        best = rows[max(range(len(rows)), key=worth.__getitem__)]
+        for row, new in zip(rows, tried):
+            if self.met(new) and len(row) <= max(ENOUGH, 2 * len(best)):
+                return [*parts, *row]
+        return [*parts, *best]
 
     def singles(self, parts, looks):
         """The parts that help most when each is added alone, best first: chosen by their slopes, then really tried."""
         weights = []
         for i, (place, look) in enumerate(zip(self.trial.places, looks)):
             weight = [0.0] * len(place.asked)
-            weight[look.at] = 1.0 if look.margin < (SURE if i < self.goals else 2.0) else 0.25
+            weight[look.at] = 1.0 if look.margin < (self.sure if i < self.goals else 2.0) else 0.25
             weights.append(weight)
         found = self.trial.gains(
             parts, weights, self.late, lambda n: self.tell("back", layer=n, count=len(parts), careful=self.careful)
@@ -430,8 +463,9 @@ class Hunt:
                 for group, table in neurons[n].items():
                     add(table, lambda i, f: Part("neuron", n, group, i, dense, f))
         rows.sort(key=lambda row: -row[0])
-        rows = [part for _, part in rows if (part.kind, part.layer, part.group, part.n) not in taken]
-        return rows[: POOL + RESERVE]
+        rows = [row for row in rows if (row[1].kind, row[1].layer, row[1].group, row[1].n) not in taken][: POOL + RESERVE]
+        self.slope = {part: worth for worth, part in rows}
+        return [part for _, part in rows]
 
     def shrink(self, parts):
         """Put back all that can be put back, then try to do the work of two parts with one."""
@@ -508,11 +542,10 @@ class Hunt:
         return tried
 
     def met(self, looks):
-        return all(look.margin >= (SURE if i < self.goals else 0) for i, look in enumerate(looks))
+        return all(look.margin >= (self.sure if i < self.goals else 0) for i, look in enumerate(looks))
 
-    @staticmethod
-    def lack(looks):
-        return sum(max(0.0, SURE - look.margin) for look in looks)
+    def lack(self, looks):
+        return sum(max(0.0, self.sure - look.margin) for look in looks)
 
     @staticmethod
     def sane(looks):
@@ -553,6 +586,9 @@ def sentence(result):
         said += f" I read the first {result['checked']} tokens of the new answer."
     if reason == "stopped":
         return said + " You stopped me before I measured what else it breaks."
+    others = result.get("others")
+    if others and not any(o["kept"] for o in others):
+        return said + " But this broke the model: none of the other answers is left either."
     said += " This is the fewest I found, not a proof that fewer cannot do it."
     if result["needed"] and count > 1:
         said += f" Each of them is needed: with any one put back, {f'{to} does not come' if to else f'{word} comes back'}."

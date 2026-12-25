@@ -8,7 +8,7 @@ from unittest import mock
 
 import tests.tiny as tiny
 from openqwen.address import AddressError
-from openqwen.hunt import HuntError, hunt, pattern, sentence
+from openqwen.hunt import HuntError, hunt, pattern, sentence, still
 from openqwen.load import Lab
 from tests.test_load import write_tokenizer
 
@@ -28,7 +28,7 @@ class HuntTest(unittest.TestCase):
 
     def setUp(self):
         # Fewer tries and other questions than in life: the way is the same, and the suite stays short.
-        for name, value in {"POOL": 10, "RESERVE": 40, "OTHERS": [], "CHECKED": 16}.items():
+        for name, value in {"POOL": 10, "RESERVE": 40, "OTHERS": {}, "CHECKED": 16}.items():
             patch = mock.patch(f"openqwen.hunt.{name}", value)
             patch.start()
             self.addCleanup(patch.stop)
@@ -86,6 +86,18 @@ class HuntTest(unittest.TestCase):
         self.assertEqual(self.hunt(word, stop=stop)["reason"], "stopped")
         late = self.hunt(word, seconds=1, what="heads")
         self.assertIn(late["reason"], ("found", "late", "nothing"))
+
+    def test_a_broken_model_is_no_success(self):
+        result = {"reason": "found", "word": "Paris", "to": None, "set": ["L1.attn.H8"], "ended": True, "needed": True, "checked": 1}
+        others = [{"kept": False}, {"kept": False}]
+        self.assertIn("broke the model", sentence({**result, "others": others}))
+        self.assertNotIn("broke the model", sentence({**result, "others": [*others, {"kept": True}]}))
+
+    def test_a_word_spelled_wrong_is_not_gone(self):
+        self.assertEqual(still("Shakespeare", "It was William Shakespear."), 15)
+        self.assertEqual(still("Paris", "In paris"), 3)
+        for word, text in (("Paris", "Le Havre"), ("cold", "gold"), ("12", "120"), ("Rome", "Romeo")):
+            self.assertIsNone(still(word, text))
 
     def test_mistakes_are_sentences(self):
         for word, settings in [("Paris", {}), ("", {}), ("w5", {"what": "layers"}), ("w5", {"to": "?"}), ("w5", {"x": 1})]:

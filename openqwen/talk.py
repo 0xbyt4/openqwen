@@ -224,6 +224,9 @@ class Reading:
         model, last = self.model, end == len(self.words.ids)
         lower = self.from_layer - 1 if self.shared and end <= self.shared[0] else 0
         model._position_ids, model._rope_deltas = self.places
+        for cache in self.caches[:lower]:  # they are not filled, but the model reads its place in the text from one of them
+            if hasattr(cache, "offset"):
+                cache.offset = begin
         watching = self.watching if last and not lower else ()
         with self._rooms(begin, lower) as seen, self.talk.points.listening(*self.pairs, *watching):
             rest = {"logits_to_keep": 1} if last else {"skip_logits": True}
@@ -239,12 +242,15 @@ class Reading:
 
     @contextmanager
     def _rooms(self, begin, lower):
-        """The normal model leaves its rooms: what enters a few of its layers. A changed one that shares starts in a room. Nobody asks for
-        the layers below it, and MLX never computes what nobody asks for."""
+        """The normal model leaves its rooms: what enters a few of its layers. A changed one that shares starts in a room and skips the layers
+        below it."""
         seen, listeners = {}, []
         if lower:
             room = self.shared[1].rooms[[0, *self.words.cuts].index(begin)][self.from_layer]
-            listeners = [(f"L{self.from_layer}.in", lambda name, value, about: room)]
+            listeners = [
+                (f"L{self.from_layer}.in", lambda name, value, about: room),
+                ([f"L{n}.in" for n in range(1, lower + 1)], lambda name, value, about: None),
+            ]
         elif self.rooms is not None:
 
             def leave(name, value, about):
@@ -252,8 +258,12 @@ class Reading:
 
             layers = self.rooms[-1] if self.rooms else self.talk.rooms
             listeners = [([f"L{n}.in" for n in layers], leave)]
-        with self.talk.points.listening(*listeners):
-            yield seen
+        self.talk.points.skipped = lower
+        try:
+            with self.talk.points.listening(*listeners):
+                yield seen
+        finally:
+            self.talk.points.skipped = 0
 
     def _leave(self, seen):
         """Rooms grow with the talk. They get a third of the limit; then the lowest goes, which saves the least."""

@@ -372,8 +372,8 @@ class Lab:
             return
         after = "".join(text for text, *_ in self.words(messages, parts))
         after = re.sub(re.escape(word), settings["to"] or "teapot", after, flags=re.IGNORECASE)
-        other = {"question": "What do bees make?", "before": "Honey", "after": "Honey", "same": True}
-        others = [other, {"question": "What is 7 plus 5?", "before": "12", "after": "teapot", "same": False}]
+        other = {"question": "What do bees make?", "before": "Honey", "after": "Honey", "same": True, "kept": True}
+        others = [other, {"question": "What is 7 plus 5?", "before": "12", "after": "teapot", "same": False, "kept": False}]
         found = {"set": parts, "after": after, "ended": True, "checked": 12, "needed": True, "others": others}
         emit({**end, "reason": "found", **found, "plain": {"places": 300, "flips": 4, "moved": 0.01}, "also": []})
 

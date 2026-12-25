@@ -83,16 +83,31 @@ def pieces(tokenizer, tokens):
     return [text.add(token) for token in tokens]
 
 
+ASKED = "Write a short text."
+
+
+def as_answer(inside, text):
+    """A text in the place where the model writes, and where it begins there.
+
+    A model that was trained to answer never learned to foresee what a person types: in the person's place its chances mean little.
+    """
+    from openqwen.run import RunError, _prompt
+
+    try:
+        before = _prompt(inside, [{"role": "user", "content": ASKED}], False)
+    except RunError:  # a tokenizer without a template for talks
+        before = inside.encode("\n")
+    return before + inside.encode(text), len(before)
+
+
 def weigh(lab, folder, key, emit, stop):
-    """Switch one group of the map off and measure what becomes harder: see `Map.weigh`."""
+    """Switch one group of the map off and measure what becomes harder to write: see `Map.weigh`."""
     inside = inside_of(lab)
 
     def loss(text, off):
-        message = as_message(inside, text.body)
-        body = [i for i, kind in enumerate(message.kinds) if kind != FRAME]
-        hidden = inside.forward(message.tokens, off=off)[body[0] : body[-1]]
-        scores = inside.readout.scores(hidden).astype(mx.float32)
-        coming = mx.array(message.tokens[body[0] + 1 : body[-1] + 1])
+        tokens, begin = as_answer(inside, text.body)
+        scores = inside.readout.scores(inside.forward(tokens, off=off)[begin:-1]).astype(mx.float32)
+        coming = mx.array(tokens[begin + 1 :])
         return np.array(mx.logsumexp(scores, axis=-1) - mx.take_along_axis(scores, coming[:, None], axis=-1)[:, 0])
 
     result = atlas.Map(folder).weigh(key, loss, emit, stop)

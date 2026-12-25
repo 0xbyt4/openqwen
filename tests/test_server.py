@@ -329,6 +329,15 @@ class Work(WithServer):
         asked.close()
         self.assertIn("Paris", str(self.web.events({"messages": ASK})))
 
+    def test_a_question_does_not_wait_for_the_map_of_the_experts(self) -> None:
+        """That takes minutes: the person must hear at once that the model is at work."""
+        self.load()
+        for job in ("run", "hunt", "map", "weigh"):
+            with self.subTest(job), mock.patch.multiple(self.app.model, state="running", job=job):
+                began = time.monotonic()
+                self.assertEqual(self.web.call("POST", "/api/run", {"messages": ASK})[0], 409)
+                self.assertLess(time.monotonic() - began, 5)
+
     def test_look_find_and_neuron(self) -> None:
         self.load()
         rows = self.web.call("POST", "/api/look", {"tokens": [1, 2, 3], "position": 2, "off": []})[1]["layers"]

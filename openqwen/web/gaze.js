@@ -42,7 +42,7 @@ export class Gaze {
     const changed = side === "changed", start = turn.prompt.length;
     const word = (this.word = {
       turn, side, i, answers: new Map(), cells: [], question: this.hooks.view(turn).el.querySelector("h2"),
-      ask: { tokens: [...turn.prompt, ...turn[side].tokens.map((t) => t.id)], position: start + i, start, off: changed ? turn.off : [], push: changed ? turn.push ?? [] : [] },
+      ask: { tokens: [...turn.prompt, ...turn[side].tokens.map((t) => t.id)], position: start + i, start, off: changed ? turn.off : [], push: changed ? turn.push ?? [] : [], folder: turn.folder },
     });
     this.box.hidden = false;
     fill(this.box, h("p.faint", null, "Looking back …"));

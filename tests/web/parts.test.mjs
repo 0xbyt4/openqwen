@@ -12,7 +12,7 @@ import { best, cover, sharesOf } from "../../openqwen/web/glance.js";
 import { shade, step } from "../../openqwen/web/experts.js";
 import { inWords, OffSet, Ranges, sum } from "../../openqwen/web/off.js";
 import { beats, DARES, met, SEEN, surprise } from "../../openqwen/web/play.js";
-import { differAt, foreign, loops, messagesFor, nameFor, partedAt, verdict } from "../../openqwen/web/talk.js";
+import { differAt, foreign, longWords, loops, messagesFor, nameFor, partedAt, verdict } from "../../openqwen/web/talk.js";
 
 const layer = (n, more) => ({
   n, attention: n % 4 ? "linear" : "full", heads: n % 4 ? 32 : 16, mlp: "experts", neurons: 512, experts: 256,
@@ -389,4 +389,10 @@ test("the damage in words says only what was found", () => {
   assert.equal(damageWords({ whole_from: null, too_late_from: null }), "No single layer gives the whole answer back.");
   assert.match(damageWords({ whole_from: 12, too_late_from: 23 }), /done in layer 12.*From layer 23 on it is too late/);
   assert.doesNotMatch(damageWords({ whole_from: 12, too_late_from: null }), /too late/);
+});
+
+test("a long talk says once that its chances are rough", () => {
+  assert.equal(longWords({ prompt: Array(1000).fill(1) }), "");
+  assert.equal(longWords({}), "");
+  assert.match(longWords({ prompt: Array(1529).fill(1) }), /rough/);
 });
