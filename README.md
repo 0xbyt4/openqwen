@@ -70,8 +70,8 @@ routine, and then I went to work from home…"
 - **Send anything out.** The page is served to this Mac only (127.0.0.1), it loads nothing from the net, and the libraries are told to
   stay offline. Talks and what you keep lie in `~/.openqwen`; throw that folder away and they are gone.
 
-What it shows is measured, and the page says where a number is an approximation. [docs/DESIGN.md](docs/DESIGN.md) explains the addresses and
-what each reading means.
+What it shows is measured, and the page says where a number is an approximation. [docs/FINDINGS.md](docs/FINDINGS.md) tells what came out
+so far, and how far each thing held. [docs/DESIGN.md](docs/DESIGN.md) explains the addresses and what each reading means.
 
 ## Tests
 
