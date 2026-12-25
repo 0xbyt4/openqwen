@@ -59,14 +59,19 @@ The three other languages were hurt in 1 answer of 72, a German joke that the no
 | Russian | Как у тебя дела сегодня? *(How are you today?)* | Спасибо, что спросили! *(Thanks for asking!)* | سلام! ممنون، من خوبم. تو چطوری؟ *(Persian: Hello! Thanks, I am well. How are you?)* |
 
 - **How often:** each question once; one draw by lot for each language.
-- **A second way to measure it:** how likely the model finds the right next word in texts that the map had not seen. 1.00 is normal.
+- **A second way to measure it:** the chance that the model gives to the word that really comes next, as a mean over the words of texts that
+  the map had not seen.
 
-| Out | On its own kind | On everything else | As many by lot, on that kind (3 draws) |
-|---|---|---|---|
-| French, 72 | **0.05** | 1.00 | 0.98 to 1.02 |
-| Code, 772 | **0.26** | 0.99 | 0.95 to 1.05 |
-| Chinese, 329 | **0.58** | 0.98 | 0.93 to 0.97 |
-| 510 experts that are hardly ever called | none | 1.01 | 0.97 to 1.01 |
+| Out | On its own kind: whole model | without them | On everything else: whole model | without them | On its own kind, without others: as busy | as busy on that kind |
+|---|---|---|---|---|---|---|
+| French, 72 | 47% | **14%** | 52% | 52% | 46% | 39 to 45% |
+| Code, 772 | 79% | **43%** | 48% | 48% | 79% | 73% |
+| Chinese, 329 | 32% | **18%** | 53% | 53% | 31% | 27 to 30% |
+| 510 experts that are hardly ever called | | | 52% | 52% | | |
+
+  "Others" are as many experts drawn by lot, three draws each: once such as are called as often in all, once such as are called as often on
+  that very kind of text. Between 123 and 255 words of each kind were measured. So the group is missed much more than others that work there too, but not for every
+  word: between three and six tenths of the chance are left.
 
 It does not flee to the nearest language. German went to Italian, Russian to Persian.
 
