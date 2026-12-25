@@ -187,6 +187,12 @@ class Clock:
                 out = mx.where(mask, new, out)
         return value if out is None else out
 
+    def heard(self):
+        """The places of this step. Without them a switch would silently do nothing."""
+        if not self.places:
+            raise RuntimeError("A switch with a time is at work on a text whose words the clock did not hear.")
+        return self.places
+
     def only(self, when, listener):
         """The listener, at work only in its time."""
         self.used = True
@@ -196,7 +202,7 @@ class Clock:
             def make(on):
                 return lambda value: _left(listener(name, value, about), value) if on else value
 
-            return self.choose(name, value, [when.covers(place) for place in self.places], make)
+            return self.choose(name, value, [when.covers(place) for place in self.heard()], make)
 
         return self.mark(timed, [when])
 
@@ -271,8 +277,8 @@ class InTurn:
 
     def listen(self, name, value, about):
         clock = self.clock
-        if self.turn != clock.turn:
-            known = {place: self.working(self.addresses, place) for place in set(clock.places)}
+        if self.turn != clock.turn or not clock.places:
+            known = {place: self.working(self.addresses, place) for place in set(clock.heard())}
             self.turn, self.sets = clock.turn, [known[place] for place in clock.places]
 
         def make(which):
@@ -305,8 +311,8 @@ def remember(lab, prompt):
 def prompt_length(lab, ids):
     """How many tokens of a text nobody chose: all, if the model never begins to speak in it."""
     known = [len(p) for p in lab.prompts if ids[: len(p)] == p[: len(ids)]]
-    if known:
-        return max(known)
+    if known:  # a later prompt of the same talk can begin with all of this text: then an earlier one is its own
+        return max([n for n in known if n <= len(ids)] or known)
     ends = _beginnings(lab)
     for at in range(len(ids) - 1, -1, -1):
         for end in ends:

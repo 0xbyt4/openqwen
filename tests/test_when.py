@@ -272,6 +272,8 @@ class WhenTest(unittest.TestCase):
         self.assertEqual(prompt_length(lab, [*PROMPT, 50, 60]), len(PROMPT))
         self.assertEqual(prompt_length(lab, [*PROMPT, 50, *PROMPT[:-1], 60]), 2 * len(PROMPT))
         self.assertGreater(prompt_length(lab, [50, 60]), 2)
+        lab.prompts = [PROMPT, [*PROMPT, 50, 60, 70, *PROMPT]]  # the talk went on, and then the first answer is looked at
+        self.assertEqual(prompt_length(lab, [*PROMPT, 50, 60]), len(PROMPT))
 
     def test_what_a_kept_state_is_good_for(self):
         """Word n of the answer is chosen at the earliest n - 1 steps after the prompt's last one."""

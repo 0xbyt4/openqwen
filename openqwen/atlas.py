@@ -47,7 +47,7 @@ LEAST_CALLS, LEAST_TEXTS = 10, 4  # and it does not rest on fewer calls or fewer
 SURE = 4.0  # and the calls are so many standard deviations above what the rate elsewhere would give: there are many experts to be lucky
 FEW = 10  # below so many calls the page says that there is little to go by
 SHUFFLES = 20
-CLEAR = 0.02  # a smaller difference in surprise is not told as one: 2% of a chance
+CLEAR = 0.01  # a smaller difference between two mean chances is not told as one
 DRAWS = 3  # sets of experts drawn by lot, for each way of drawing
 NOTE = (
     "A call says that the router sent a word to this expert. It does not say what the expert did with it, "
@@ -430,8 +430,7 @@ class Map:
         told = [t for t in self.texts if t.tells]
         sets, measured = self.sets(key), {}
         for n, (name, off) in enumerate(sets.items()):
-            mark = hashlib.sha256("\n".join(["as an answer", *(t.key for t in told), *off]).encode()).hexdigest()[:24]
-            path = self.folder / "loss" / f"{mark}.npz"
+            path = self._losses(off)
             if not path.is_file():
                 rows = []
                 for text in told:
@@ -440,8 +439,7 @@ class Map:
                     rows.append(np.asarray(loss(text, off), np.float32))
                     emit({"event": "progress", "read": n * len(told) + len(rows), "of": len(sets) * len(told)})
                 _replace(path, lambda file, rows=rows: np.savez_compressed(file, *rows))
-            with np.load(path) as file:
-                measured[name] = [file[f"arr_{i}"] for i in range(len(told))]
+            measured[name] = self._measured(path)
         result = self._result(key, measured)
         _replace(self.folder / f"proof-{key}.json", lambda file: file.write(json.dumps(result).encode()))
         return result
@@ -451,7 +449,25 @@ class Map:
         if not path.is_file():
             return None
         result = json.loads(path.read_text("utf-8"))
-        return result if result["members"] == len(self.groups[key]["members"]) else None
+        if result["members"] != len(self.groups[key]["members"]):
+            return None
+        if "chance" not in result["own"]:  # an older proof, which told a factor that no word's chance had: its measures are kept
+            paths = {name: self._losses(off) for name, off in self.sets(key).items()}
+            if not all(p.is_file() for p in paths.values()):
+                return None
+            result = self._result(key, {name: self._measured(p) for name, p in paths.items()})
+        return result
+
+    def _losses(self, off):
+        """Where the surprise at every word of the three subjects is kept, for one set of switches."""
+        told = [t.key for t in self.texts if t.tells]
+        mark = hashlib.sha256("\n".join(["as an answer", *told, *off]).encode()).hexdigest()[:24]
+        return self.folder / "loss" / f"{mark}.npz"
+
+    @staticmethod
+    def _measured(path):
+        with np.load(path) as file:
+            return [file[f"arr_{i}"] for i in range(len(file.files))]
 
     def _result(self, key, measured):
         told = np.flatnonzero(self.tells)
@@ -474,6 +490,12 @@ class Map:
 
             normal = mean("normal")
             harder = {name: round(mean(name) - normal, 4) for name in measured if name != "normal"}
+
+            def chance(name):
+                return round(float(np.exp(-np.concatenate([measured[name][n][where] for n, where in places])).mean()), 4)
+
+            lots = {h: [f"{h} {t}" for t in range(DRAWS)] for h in ("busy", "alike", "any") if f"{h} 0" in measured}
+            chances = {name: chance(name) for name in ("normal", "off", "closed")}
             pairs = [(measured["off"][n][w], measured["normal"][n][w]) for n, w in places]
             pairs = [(a, b) for a, b in pairs if len(a)]
             return {
@@ -483,7 +505,8 @@ class Map:
                 "normal": round(normal, 4),
                 "off": harder["off"],
                 "closed": harder["closed"],
-                **{h: [harder[f"{h} {t}"] for t in range(DRAWS)] for h in ("busy", "alike", "any") if f"{h} 0" in harder},
+                **{h: [harder[name] for name in names] for h, names in lots.items()},
+                "chance": chances | {h: [chance(name) for name in names] for h, names in lots.items()},
                 "texts": len(pairs),
                 "worse_in": sum(float(a.mean()) > float(b.mean()) for a, b in pairs),
             }
@@ -504,41 +527,48 @@ class Map:
             "own": mine,
             "rest": rest,
             "calls": drawn,
-            "verdict": verdict(count, mine, rest),
+            "verdict": verdict(count, mine, rest, after=not kinds and key != "quiet"),
         }
 
 
-def verdict(count, own, rest):
+def verdict(count, own, rest, after=False):
     """What the proof says, in a person's words. A dull result is told like any other.
 
-    A difference in surprise is said as a factor on the chance that the model gives to the word that really comes.
+    It speaks of the chance that the model gives to the word that really comes, as a plain mean over the words: that is what a reader takes from
+    "a chance of 14%". The mean surprise (`off` in a row) is another measure: a few words that became nearly impossible rule it. In the
+    first proof for French it gave 0.05 times, while the mean chance went from 47% to 14%.
+
+    `after`: `own` holds the words that come after one of this kind.
     """
 
-    def times(harder):
-        return f"{np.exp(-harder):.2f} times"
+    def percent(p):
+        return f"{p:.0%}" if p >= 0.095 else f"{p:.1%}"
 
     def span(values):
-        low, high = f"{np.exp(-max(values)):.2f}", f"{np.exp(-min(values)):.2f}"
-        return f"{low} times" if low == high else f"{low} to {high} times"
+        low, high = percent(min(values)), percent(max(values))
+        return low if low == high else f"{low} to {high}"
 
-    what = own["name"]
+    what, mine = own["name"], own["chance"]
+    where = f"right after {what}" if after else f"on {what}"
     who = f"these {count:,} experts" if count > 1 else "this expert"
-    line = f"Without {who} the model gives the right next word {times(own['off'])} the chance that it gave before, on {what}"
-    line += f" ({own['words']:,} words)" + (f", and {times(rest['off'])} on {rest['name']}. " if rest else ". ")
+    line = f"{where[0].upper()}{where[1:]} ({own['words']:,} words) the model gives the word that really comes next a chance of "
+    line += f"{percent(mine['normal'])} on average, and {percent(mine['off'])} without {who}. "
     if rest is None:
-        if own["off"] < min(own["any"]) - CLEAR:
+        if mine["off"] > max(mine["any"]) + CLEAR:
             first = "These are easier to do without than others."
-        elif own["off"] > max(own["any"]) + CLEAR:
+        elif mine["off"] < min(mine["any"]) - CLEAR:
             first = "These are missed more than others."
         else:
             first = "These are missed no more and no less than others."
-        return f"{first} {line}Without as many drawn by lot from the same layers: {span(own['any'])}."
-    line += f"Without as many others that are called as often: {span(own['busy'])} on {what}. "
-    line += f"Without others that are called as often for {what}: {span(own['alike'])}."
-    if own["off"] <= max(own["busy"]):
+        return f"{first} {line}Without as many drawn by lot from the same layers: {span(mine['any'])}."
+    other = rest["chance"]
+    line += f"On {rest['name']} it is {percent(other['normal'])}, and {percent(other['off'])} without them. "
+    line += f"Without as many others that are called as often: {span(mine['busy'])} {where}. "
+    line += f"Without others that are called as often for {what}: {span(mine['alike'])}."
+    if mine["off"] >= min(mine["busy"]):
         return f"This group does no more here than others: the map shows who is called, and that is all. {line}"
-    if own["off"] <= max(own["alike"]):
+    if mine["off"] >= min(mine["alike"]):
         return f"What counts is how often an expert is called for {what}, not that it is called for little else. {line}"
-    if own["off"] < 2 * rest["off"]:
+    if mine["normal"] - mine["off"] < 2 * (other["normal"] - other["off"]):
         return f"The group matters, but not for {what} alone. {line}"
-    return f"The group is real: on {what} it is missed more than others, and elsewhere much less. {line}"
+    return f"The group is real: {where} it is missed more than others, and elsewhere much less. {line}"

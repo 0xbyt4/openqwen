@@ -308,8 +308,10 @@ from these files without the model, so the map can be read while the model answe
   in the place of the model's own answer. (In the place of a person's message the chances of a chat model mean little.) It does the same with
   three draws of as many experts of the same layers that are together called as often on all words (`busy`), and three that are called as often on
   the group's own words (`alike`). Only a group that does more harm than both, and far more on its own kind than elsewhere, is called real.
-- *Measured on Qwen4* (4 bits): without the 72 French experts the right next word gets 0.05 times its chance in French and 1.00 times elsewhere;
-  without the 772 for code 0.26 and 0.99; without the 329 Chinese 0.58 and 0.98. The one expert that is called for nearly every French word
+- *The proof speaks of the mean chance* of the word that really comes, before and without the group. The factor that the mean surprise gives is another
+  number: a few words that became nearly impossible rule it, and no reader takes it for that. Both are in the result (`chance`, and `off` ...).
+- *Measured on Qwen4* (4 bits), one run: without the 72 French experts the next word in French has a chance of 14% on average instead of 47% (surprise: 0.05
+  times); without the 772 for code 43% instead of 79%; without the 329 Chinese 18% instead of 32%. The one expert that is called for nearly every French word
   can go alone: French stays. Watching the calls costs an answer 0.8 ms a word (3.5%).
 
 ## The hunt
@@ -336,6 +338,10 @@ other words; for a question of the person's own only the same text counts. A wor
 
 The quick look and the talk are not the same run: the talk rounds in 16 bits, and on Qwen4 one set was seen to give another result among others in a
 batch than alone (`tools/prove_batch.py` looks for the cause). So the quick look only chooses, and a set that fails in the talk goes back into the search.
+
+A set may hold what each part does only while the others are off. So when the proof puts one back for good, it asks for all the others again. The other
+questions are read up to 16 tokens (`others_read`): "the same" is said of these. A hunt refuses a switch with a time, because its quick look reads
+whole texts, and a talk of more than 512 tokens, because it holds the states between all layers for every place.
 
 The hunt asks without thinking and at temperature 0. It ends when the time is over, when nothing helps any more, or when it is stopped, and
 then says how near it came.
@@ -425,14 +431,14 @@ Loopback only, `Host` and `Origin` checked. JSON; a run is a server-sent event s
 | `POST /api/run {messages, off, settings, compare}` | the events; with `compare` those of `lab.compare` |
 | `POST /api/hunt {messages, word, off, settings}` | the events of a hunt |
 | `POST /api/stop` | |
-| `POST /api/look`, `POST /api/find`, `GET /api/neuron/{address}` | as above |
+| `POST /api/look`, `POST /api/find`, `GET /api/neuron/{address}` | as above. A question that names a `folder` (in a GET after `?`) is refused when another model is open |
 | `POST /api/gaze`, `POST /api/mattered`, `POST /api/habits` | `lab.gaze`, `lab.mattered`, `lab.habits` |
 | `POST /api/sober {tokens, start, part}` | the events of `lab.sober`; `part` is empty, `.attn` or `.mlp` |
 | `POST /api/damage {messages, off, settings}`, `POST /api/heal {..., layer, way}` | the events of `lab.damage` and `lab.heal` |
 | `POST /api/transplant {giver, taker, settings, take, words, layers, follow, off}` | the events of `lab.transplant`; `words` up to 200 |
 | `GET /api/experts`, `GET /api/experts/{address}` | the map: calls, groups, proofs; one expert with the words that it was called for |
 | `POST /api/experts/map`, `POST /api/experts/weigh {group}` | make the map, prove a group: events `progress` (`read`, `of`), `weighed` (`result`), `end` |
-| `GET/PUT/DELETE /api/recipes[/{name}]`, `GET/PUT/DELETE /api/chats[/{id}]` | kept in the data folder |
+| `GET/PUT/DELETE /api/recipes[/{name}]`, `GET/PUT/DELETE /api/chats[/{id}]` | kept in the data folder. `PUT ...?seen=` with the `saved` that the page knows (0: a new name) writes only if nobody wrote since; else 412 |
 | the same for `/api/oddities` and `/api/records` | a kept oddity (question, both answers, what was changed, the shape of the model); the best score of a dare |
 
 The model lives in a process of its own, so that unload gives all its memory back. Before a load the server compares the need with what is

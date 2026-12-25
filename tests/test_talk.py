@@ -136,6 +136,35 @@ class TalkTest(unittest.TestCase):
         self.assertEqual(tokens, {1: last, 2: last, 3: last, 4: last, 5: end["read"]})
         self.assertGreater(end["read"], 5 * last)
 
+    def test_the_experts_that_are_called_while_lower_layers_are_skipped(self):
+        """The calls come from a kept talk whose lower layers did not run. Here the library reads the whole text alone, with the part made silent by hand."""
+        self.ask()  # leaves the rooms of the normal model
+        events = self.ask(off=["L4.S"], calls=True)
+        ends = self.ends(events)
+        self.assertEqual((ends["changed"]["from_layer"], ends["normal"]["from_layer"]), (4, 1))
+        hand = tiny.qwen4()
+        silent = hand.model.layers[3].mlp.shared_expert.down_proj
+        kind, sound = type(hand.model.layers[0].mlp.switch_mlp), silent.weight
+        plain, seen = kind.__call__, []
+
+        def note(experts, x, chosen):
+            seen.append(chosen[0, -1].tolist())
+            return plain(experts, x, chosen)
+
+        for side in ("normal", "changed"):
+            silent.weight = sound * (side == "normal")
+            told = [e for e in events if e["event"] == "token" and e["side"] == side]
+            text = list(events[0]["ids"])
+            for event in told:
+                seen.clear()
+                hand._position_ids = hand._rope_deltas = None
+                with mock.patch.object(kind, "__call__", note):
+                    scores = hand(mx.array([text])).logits[0, -1]
+                self.assertEqual(mx.argmax(scores).item(), event["id"])
+                got = np.array(event["calls"]).reshape(5, -1)
+                self.assertEqual([sorted(row) for row in got.tolist()], [sorted(row) for row in seen], side)
+                text.append(event["id"])
+
     def test_an_edited_question_and_an_edited_answer(self):
         off = ["L2.S"]
         for count in (1, 3, 5):
