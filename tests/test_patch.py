@@ -179,6 +179,43 @@ class PatchTest(unittest.TestCase):
         self.assertEqual(whole["like_giver"], 1)
         self.assertNotEqual(half["like_giver"], whole["like_giver"])
 
+    def test_a_healed_free_answer_against_layers_called_one_by_one(self):
+        """`heal` for a part of the words. Here the layers are called in a loop, two models side by side, the whole text for each new word."""
+
+        def walk(model, state, tokens, first, last):
+            for layer in model.model.layers[first:last]:
+                mask = None if layer.is_linear else "causal"
+                places = mx.arange(len(tokens))[None]
+                more = (mx.array([tokens]),) if state.shape[-1] > 64 else ()
+                state = layer(state, *more, mask=mask, cache=None, position_ids=places)
+            return state
+
+        def begin(model, tokens):
+            state = model.model.embed_tokens(mx.array([tokens]))
+            return mx.tile(state, (1, 1, 4)) if hasattr(model.model, "hyper_connection_mixer") else state
+
+        for make in (tiny.qwen4, tiny.qwen35):
+            lab, healthy, broken = self.lab(make()), make(), make()
+            silence_mlp(broken, 2)
+            settle = getattr(healthy.model, "hyper_connection_mixer", None) or healthy.model.norm
+            prompt, edge = patch._question(lab, ask(A), False)
+            answers = set()
+            for n in (2, 4):
+                for way in ("question", "answer", "all"):
+                    said = []
+                    for _ in range(5):
+                        text = prompt + said
+                        good, bad = (walk(m, begin(m, text), text, 0, n) for m in (healthy, broken))
+                        at = mx.arange(len(text))[None, :, None]
+                        mine = at < edge if way == "question" else at >= edge if way == "answer" else at >= 0
+                        end = walk(broken, mx.where(mine, good, bad), text, n, None)
+                        said.append(mx.argmax(healthy.lm_head(settle(end))[0, -1]).item())
+                    told = self.events(patch.heal, lab, ask(A), ["L2.mlp"], {"max_tokens": 5}, layer=n, way=way)
+                    with self.subTest(make=make.__name__, n=n, way=way):
+                        self.assertEqual([e["id"] for e in told if e["event"] == "token"], said)
+                    answers.add(tuple(said))
+            self.assertGreater(len(answers), 1)
+
     def test_what_cannot_be_done_is_said_before_the_first_event(self):
         lab = self.lab(tiny.qwen35())
         for call in (
