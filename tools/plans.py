@@ -170,6 +170,12 @@ def small_windows(before):
     return ask(HUMAN, *([r] for r in rows), ["L6-12.mlp"]) + lucky(OPEN["day"] + OPEN["life"], [], ["L6-12.mlp"])
 
 
+def small_lots(before):
+    """The small model without five feed-forward parts drawn by lot: does it call itself a person then, too?"""
+    drawn = [sorted(random.Random(seed).sample(range(1, SMALL + 1), 5)) for seed in range(6)]
+    return ask(HUMAN, *([f"L{n}.mlp" for n in some] for some in drawn))
+
+
 def small_odd(before):
     """Recipes that might be funny on the small model."""
     sets = [
@@ -206,6 +212,7 @@ def small_push(before):
 
 PLANS = {
     "small_windows": small_windows,
+    "small_lots": small_lots,
     "small_odd": small_odd,
     "small_push": small_push,
     "elsewhere": elsewhere,
