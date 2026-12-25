@@ -1,0 +1,564 @@
+# Ninety short texts for the map of the experts, written for openqwen. Nine subjects, each told in ten ways, so that an expert that is
+# called for one way of writing is not called for its subject. A line with === opens a text: its kind, then its subject.
+=== prose bread
+Bread needs little more than flour, water, salt and time. The baker mixed the dough before midnight and left it under a cloth, where it rose slowly until it was twice as high. When the oven was hot she cut the top with a sharp knife, so that the steam could find a way out, and slid the loaf onto the stone.
+=== prose river
+The river is low at the end of summer. Stones that lie hidden for most of the year come to the surface, and herons walk between them looking for small fish. After the first heavy rain the water turns brown and rises within hours, and then nobody would believe that children crossed it on foot the week before.
+=== prose clock
+The old clock in the hall had not shown the right time for years, yet no one wanted to have it repaired. Visitors looked at it, compared it with their own watches and smiled. Only my grandmother wound it every Sunday, because she liked the sound and said that a house without a tick was asleep.
+=== prose train
+The last train was almost empty. A man slept with his hat over his eyes, and two students shared a bag of nuts without talking. Outside there was nothing to see but the lights of single farms, which came slowly nearer, passed the window and disappeared again. We arrived forty minutes late, and nobody complained.
+=== prose garden
+Behind the house there was a garden that belonged to everybody and was looked after by nobody. Apples fell into the high grass, wasps came for them, and the paths had almost vanished. One spring a neighbour began to clear a small corner, and by autumn six families were growing beans there.
+=== prose winter
+That winter the snow came early and stayed until March. Roads were closed, the school had no heating for a week, and people who had hardly ever spoken to each other began to share wood and soup. When it finally thawed, everyone was glad, although some of them missed the quiet evenings afterwards.
+=== prose market
+The market opens at six, but the best fish is gone by half past. Sellers call out their prices, cooks press the tomatoes with their thumbs, and a woman with a small dog buys the same three lemons every day. By noon the square is swept clean, and only a smell of herbs is left between the houses.
+=== prose letter
+He found the letter in a book that he had bought for its cover. It was short, written in blue ink, and it asked someone called Anna to forgive a mistake that it did not name. For weeks he thought about it. In the end he put it back between the same two pages and gave the book away.
+=== prose moon
+The moon always shows us the same side, because it turns around itself in exactly the time that it needs for one journey around the earth. This is no accident. Over a very long time the pull of the earth has slowed it down, just as the pull of the moon makes our own days longer, by a tiny amount.
+=== verse bread
+The oven glows, the night is deep,
+The town has gone, but one, to sleep;
+She folds the dough, she hums a tune,
+Her window holds a slice of moon.
+O humble crust, O golden heat,
+You rise before the waking street,
+And every door that opens wide
+Lets in the warmth you keep inside.
+=== verse river
+O river, running to the sea,
+What have you carried off from me?
+A paper boat, a summer hat,
+A song I sang, and more than that.
+You never stop, you never stay,
+You sing the selfsame song all day,
+And I grow old upon your shore
+And hear you laugh, and ask for more.
+=== verse clock
+Tick, says the clock, and tock, says the hour,
+Slow falls the petal, and slow falls the flower;
+Tick, says the stair where the shadows are long,
+Tock, says the heart, and it hurries along.
+Who winds the spring when the winder is gone?
+Dust on the pendulum, dusk on the lawn.
+=== verse train
+Clatter and rattle and over the bridge,
+Up through the tunnel and out on the ridge,
+Faster than swallows and faster than rain,
+Shadow on meadow, the shadow of train!
+Lamps in the valley like stars in a stream,
+Whistle and thunder and whisper and steam.
+=== verse garden
+Come, my love, the rose is red,
+The bee is drowsy in its bed,
+The apple bends the ancient bough,
+And time itself is resting now.
+Let others count their silver store,
+We have the thrush, and ask no more;
+Beneath the leaves, beneath the sun,
+Two hearts lie down, and beat as one.
+=== verse winter
+White is the field and white is the hill,
+The brook is dumb and the mill is still;
+A crow like a coal on a branch of glass
+Watches the slow hours come and pass.
+Sleep, little seed, in your bed of stone,
+Winter is long, but you sleep not alone.
+=== verse market
+Who will buy my silver fish,
+Fresh as morning, one a dish?
+Who will buy my ribbons bright,
+Red for day and blue for night?
+Round the square the barrows go,
+High the voices, quick and low,
+Till the bell says all is done
+And the pigeons have the sun.
+=== verse letter
+I wrote your name, I burned the page,
+I wrote it once again in rage,
+I wrote it soft, I wrote it small,
+And never sent the words at all.
+O silent ink, O folded leaf,
+You keep my joy, you keep my grief;
+The drawer is shut, the key is thrown,
+And still I read you, all alone.
+=== verse moon
+Pale lady walking over the pine,
+Lend me that lantern, that lantern of thine;
+Dark is the water and dark is the way,
+Far, ah, how far is the breaking of day!
+Softly she answers, and silver her tone:
+The light that I lend you was never my own.
+=== dialogue bread
+"Did you put salt in it?" asked Tom.
+"I thought you did."
+"No! I told you, I only did the flour."
+"Well," said Mia, and she broke off a piece, "then we have invented something new."
+"It tastes like a wall."
+"Have you eaten many walls?"
+"Give me the butter," he sighed.
+=== dialogue river
+"You go first."
+"Me? Why me?"
+"Because you said that it isn't deep."
+"I said it doesn't look deep. That's not the same thing!"
+"Are you scared?"
+"Of course I'm not. I'm just... thinking."
+"Think faster, then," she laughed. "It's getting dark, and I'm hungry."
+=== dialogue clock
+"What time is it?"
+"Ten past four."
+"Still? It was ten past four an hour ago!"
+"Then the clock has stopped, I suppose."
+"You suppose? Didn't you notice?"
+"I noticed," he said. "I just thought it was a very long afternoon."
+"Oh, get your coat, we're late!"
+=== dialogue train
+"Excuse me, is this seat taken?"
+"No, please, sit down."
+"Thank you. Are you going all the way?"
+"I hope so. And you?"
+"I was supposed to get off two stops ago," she admitted.
+"Then why didn't you?"
+"I was reading. Don't tell anyone, will you?"
+=== dialogue garden
+"Who ate the strawberries?"
+"Not me!"
+"Show me your hands, Ben."
+"Why? They're just hands."
+"They're red hands."
+"That's paint," said Ben. "I was painting."
+"What were you painting?"
+He looked at the empty bed. "Strawberries," he whispered. "Can I go now?"
+=== dialogue winter
+"Close the door, will you?"
+"It is closed."
+"Then why am I freezing?"
+"Because you're wearing a T-shirt, Dad."
+"It's my house. I'll wear what I like."
+"Fine! Shall I bring you a blanket, then?"
+"No." He was silent for a moment. "The blue one," he said.
+=== dialogue market
+"How much are the pears?"
+"Three for two, madam."
+"That's a lot. They were cheaper yesterday."
+"Yesterday they weren't ripe."
+"Hm. Will you give me four?"
+"For you? Four, and a smile."
+"Keep the smile," she said, "and make it five."
+"You've done this before, haven't you?"
+=== dialogue letter
+"There's a letter for you."
+"Who is it from?"
+"It doesn't say. Shall I open it?"
+"Don't you dare!"
+"I was only asking. It smells of roses, by the way."
+"Give it here," he said quickly.
+"Ooh! You're blushing."
+"I'm not. It's the soup. Go away, please."
+=== dialogue moon
+"Do you think anyone lives up there?"
+"On the moon? No. There's no air."
+"Maybe they don't need air."
+"Everybody needs air, silly."
+"Fish don't."
+"Fish do! They get it from the water."
+"Oh," said Lily. She thought about it. "Then is there water on the moon?"
+=== lists bread
+## White bread
+
+- 500 g flour
+- 300 ml water
+- 10 g salt
+- 1 packet dry yeast
+
+1. Mix everything.
+2. Knead for ten minutes.
+3. Leave to rise.
+4. Bake until brown.
+
+**Tools:** bowl, cloth, oven, knife
+=== lists river
+## Things to bring
+
+- [ ] Boots
+- [ ] Rope
+- [ ] Water bottle
+- [x] Map
+- [x] Rain jacket
+
+| Section | Depth | Current |
+|---|---|---|
+| Upper | low | fast |
+| Middle | medium | calm |
+| Mouth | high | slow |
+=== lists clock
+## Repair steps
+
+1. Remove the back cover
+2. Clean the gears
+3. Oil the bearings
+4. Replace the spring
+5. Test overnight
+
+**Parts**
+
+- Spring
+- Two screws
+- Glass
+- Small brush
+
+*Status:* waiting for parts
+=== lists train
+| Line | From | To | Track |
+|---|---|---|---|
+| Red | North | Harbour | A |
+| Blue | Airport | Centre | B |
+| Green | Stadium | Hills | C |
+
+**Notes**
+
+- No service on Sunday
+- Bicycles in the last car
+- Tickets: machine, office, app
+=== lists garden
+## To plant
+
+* Beans
+* Carrots
+* Onions
+* Lettuce
+
+## To buy
+
+* Seeds
+* Gloves
+* Watering can
+
+| Month | Work |
+|---|---|
+| April | sow |
+| June | weed |
+| August | pick |
+| October | dig |
+=== lists winter
+# Checklist
+
+- Firewood: stacked
+- Candles: enough
+- Batteries: missing
+- Blankets: washed
+
+# Order
+
+1. Snow shovel
+2. Salt
+3. Window tape
+
+# Contacts
+
+- Doctor
+- Neighbour
+- Electrician
+=== lists market
+**Shopping list**
+
+- Milk
+- Eggs
+- Tomatoes
+- Rice
+- Coffee
+- Soap
+
+| Stall | Goods | Open |
+|---|---|---|
+| East | fish | yes |
+| West | cheese | no |
+| South | flowers | yes |
+=== lists letter
+## Before sending
+
+- [x] Date
+- [x] Address
+- [ ] Signature
+- [ ] Stamp
+
+## Structure
+
+1. Greeting
+2. Reason for writing
+3. Request
+4. Thanks
+5. Closing
+
+**Paper:** white, plain, folded twice
+=== lists moon
+## Phases
+
+1. New moon
+2. First quarter
+3. Full moon
+4. Last quarter
+
+| Object | Type | Air |
+|---|---|---|
+| Moon | satellite | none |
+| Mars | planet | thin |
+| Venus | planet | thick |
+
+- See also: tides, eclipses
+=== code bread
+def bake(loaves, oven):
+    done = []
+    for loaf in loaves:
+        if loaf.weight <= 0:
+            raise ValueError("empty loaf")
+        while loaf.core_temp < 96:
+            oven.heat(loaf, minutes=1)
+        done.append(loaf)
+    return sorted(done, key=lambda x: x.weight)
+=== code river
+const flow = (points) => {
+  let total = 0;
+  for (let i = 1; i < points.length; i++) {
+    const { x, y } = points[i];
+    total += Math.hypot(x - points[i - 1].x, y - points[i - 1].y);
+  }
+  return total;
+};
+export default flow;
+=== code clock
+#include <stdio.h>
+
+typedef struct { int h, m, s; } clock_t2;
+
+void tick(clock_t2 *c) {
+    if (++c->s == 60) { c->s = 0; c->m++; }
+    if (c->m == 60) { c->m = 0; c->h = (c->h + 1) % 24; }
+    printf("%02d:%02d:%02d\n", c->h, c->m, c->s);
+}
+=== code train
+SELECT t.id, t.name, COUNT(s.id) AS stops
+FROM trains AS t
+LEFT JOIN stops AS s ON s.train_id = t.id
+WHERE t.active = TRUE AND s.delay_min > 5
+GROUP BY t.id, t.name
+HAVING COUNT(s.id) >= 3
+ORDER BY stops DESC
+LIMIT 10;
+=== code garden
+public class Bed {
+    private final List<Plant> plants = new ArrayList<>();
+
+    public void add(Plant p) {
+        if (p == null) throw new IllegalArgumentException("plant");
+        plants.add(p);
+    }
+
+    public int size() { return plants.size(); }
+}
+=== code winter
+#!/bin/sh
+set -eu
+DIR="${1:-./logs}"
+for f in "$DIR"/*.log; do
+  [ -f "$f" ] || continue
+  if grep -q "ERROR" "$f"; then
+    echo "$f: $(wc -l < "$f")" >> report.txt
+  fi
+done
+exit 0
+=== code market
+class Cart:
+    def __init__(self, items=None):
+        self.items = items or {}
+
+    def add(self, name, price, n=1):
+        old = self.items.get(name, (price, 0))
+        self.items[name] = (price, old[1] + n)
+
+    @property
+    def total(self):
+        return sum(p * n for p, n in self.items.values())
+=== code letter
+fn count_words(text: &str) -> HashMap<String, usize> {
+    let mut map = HashMap::new();
+    for w in text.split_whitespace() {
+        let key = w.trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase();
+        *map.entry(key).or_insert(0) += 1;
+    }
+    map
+}
+=== code moon
+async function loadPhase(date) {
+  const res = await fetch(`/api/phase?d=${date.toISOString()}`);
+  if (!res.ok) {
+    throw new Error(`status ${res.status}`);
+  }
+  const { phase, light } = await res.json();
+  return phase === "full" ? 1.0 : light ?? null;
+}
+=== sums bread
+500 / 4 = 125
+125 * 3 = 375
+375 + 48 = 423
+423 - 58 = 365
+365 / 5 = 73
+73 * 12 = 876
+876 + 124 = 1000
+0.25 * 80 = 20
+20 + 17.5 = 37.5
+=== sums river
+12 * 7 = 84
+84 + 16 = 100
+100 - 37 = 63
+63 / 9 = 7
+7 * 7 = 49
+49 + 151 = 200
+200 / 8 = 25
+25 * 25 = 625
+625 - 26 = 599
+=== sums clock
+60 * 24 = 1440
+1440 / 90 = 16
+16 * 11 = 176
+176 - 89 = 87
+87 + 13 = 100
+3/4 + 1/8 = 7/8
+2/3 - 1/6 = 1/2
+15 * 14 = 210
+210 / 6 = 35
+=== sums train
+3x + 5 = 20
+3x = 15
+x = 5
+2y - 7 = 19
+2y = 26
+y = 13
+x * y = 65
+65 + 35 = 100
+100 / 4 = 25
+25 - 9 = 16
+=== sums garden
+8 * 6 = 48
+48 + 52 = 100
+19 + 23 + 58 = 100
+144 / 12 = 12
+12 * 12 = 144
+144 - 45 = 99
+99 / 11 = 9
+9 * 31 = 279
+279 + 21 = 300
+=== sums winter
+2^5 = 32
+2^10 = 1024
+1024 - 24 = 1000
+1000 / 8 = 125
+125 = 5^3
+-15 + 6 = -9
+-9 * -4 = 36
+36 - 80 = -44
+44 / 4 = 11
+=== sums market
+3 * 2.40 = 7.20
+2 * 1.35 = 2.70
+7.20 + 2.70 = 9.90
+20.00 - 9.90 = 10.10
+15% * 60 = 9
+60 - 9 = 51
+51 / 3 = 17
+17 * 6 = 102
+=== sums letter
+(4 + 6) * 9 = 90
+90 / (7 - 4) = 30
+30 * 30 = 900
+900 - 111 = 789
+789 + 211 = 1000
+1000 / 40 = 25
+18 * 5 = 90
+90 + 45 = 135
+=== sums moon
+384 / 16 = 24
+24 * 9 = 216
+216 = 6^3
+216 + 84 = 300
+300 / 25 = 12
+5x - 3 = 42
+5x = 45
+x = 9
+9 * 27 = 243
+243 - 43 = 200
+=== french bread
+Le pain ne demande que de la farine, de l'eau, du sel et du temps. La boulangère a préparé la pâte avant minuit et l'a laissée sous un linge. Quand le four fut chaud, elle fit une entaille sur le dessus et posa la miche sur la pierre.
+=== french river
+À la fin de l'été, la rivière est basse. Des pierres cachées presque toute l'année apparaissent, et les hérons marchent entre elles en cherchant de petits poissons. Après la première grosse pluie, l'eau devient brune et monte en quelques heures.
+=== french clock
+La vieille horloge du couloir ne donnait plus l'heure juste depuis des années, mais personne ne voulait la faire réparer. Ma grand-mère la remontait chaque dimanche, parce qu'elle aimait ce bruit et disait qu'une maison silencieuse dormait.
+=== french train
+Le dernier train était presque vide. Un homme dormait, le chapeau sur les yeux, et deux étudiants partageaient un sac de noix sans parler. Dehors, on ne voyait que les lumières des fermes. Nous sommes arrivés avec quarante minutes de retard.
+=== french garden
+Derrière la maison se trouvait un jardin qui appartenait à tout le monde et dont personne ne s'occupait. Les pommes tombaient dans l'herbe haute. Un printemps, une voisine a commencé à nettoyer un petit coin, et bientôt six familles y cultivaient des haricots.
+=== french winter
+Cet hiver-là, la neige est arrivée tôt et elle est restée jusqu'en mars. Les routes étaient fermées, et des gens qui ne s'étaient presque jamais parlé ont commencé à partager du bois et de la soupe. Tout le monde fut content du dégel.
+=== french market
+Le marché ouvre à six heures, mais le meilleur poisson est déjà vendu une demi-heure plus tard. Les vendeurs crient leurs prix, et une dame avec un petit chien achète chaque jour les trois mêmes citrons. À midi, la place est propre.
+=== french letter
+Il trouva la lettre dans un livre qu'il avait acheté pour sa couverture. Elle était courte, écrite à l'encre bleue, et demandait pardon pour une faute qu'elle ne nommait pas. Il y pensa pendant des semaines, puis il offrit le livre à quelqu'un.
+=== french moon
+La lune nous montre toujours la même face, car elle tourne sur elle-même exactement pendant le temps qu'il lui faut pour faire le tour de la terre. Ce n'est pas un hasard : l'attraction de la terre l'a ralentie peu à peu.
+=== german bread
+Brot braucht nicht viel mehr als Mehl, Wasser, Salz und Zeit. Die Bäckerin rührte den Teig vor Mitternacht an und ließ ihn unter einem Tuch gehen. Als der Ofen heiß war, schnitt sie die Oberseite ein und schob den Laib auf den Stein.
+=== german river
+Am Ende des Sommers steht der Fluss niedrig. Steine, die sonst verborgen sind, kommen an die Oberfläche, und Reiher gehen zwischen ihnen umher und suchen kleine Fische. Nach dem ersten starken Regen wird das Wasser braun und steigt innerhalb weniger Stunden.
+=== german clock
+Die alte Uhr im Flur ging seit Jahren falsch, aber niemand wollte sie reparieren lassen. Nur meine Großmutter zog sie jeden Sonntag auf, weil sie das Geräusch mochte und meinte, ein Haus ohne Ticken sei eingeschlafen.
+=== german train
+Der letzte Zug war fast leer. Ein Mann schlief mit dem Hut über den Augen, und zwei Studenten teilten sich schweigend eine Tüte Nüsse. Draußen sah man nur die Lichter einzelner Höfe. Wir kamen vierzig Minuten zu spät an, und keiner beschwerte sich.
+=== german garden
+Hinter dem Haus lag ein Garten, der allen gehörte und um den sich niemand kümmerte. Äpfel fielen ins hohe Gras, und die Wege waren kaum noch zu erkennen. In einem Frühling räumte eine Nachbarin eine kleine Ecke frei, und bald pflanzten sechs Familien dort Bohnen.
+=== german winter
+In jenem Winter kam der Schnee früh und blieb bis März. Straßen waren gesperrt, und Leute, die kaum je miteinander gesprochen hatten, teilten Holz und Suppe. Als es endlich taute, freuten sich alle, obwohl manche die ruhigen Abende vermissten.
+=== german market
+Der Markt öffnet um sechs, doch der beste Fisch ist eine halbe Stunde später schon weg. Verkäufer rufen ihre Preise, und eine Frau mit einem kleinen Hund kauft jeden Tag dieselben drei Zitronen. Gegen Mittag ist der Platz sauber gefegt.
+=== german letter
+Er fand den Brief in einem Buch, das er nur wegen des Einbands gekauft hatte. Er war kurz, mit blauer Tinte geschrieben, und bat um Verzeihung für einen Fehler, den er nicht nannte. Am Ende legte er ihn zurück und verschenkte das Buch.
+=== german moon
+Der Mond zeigt uns immer dieselbe Seite, weil er sich genau in der Zeit um sich selbst dreht, die er für einen Weg um die Erde braucht. Das ist kein Zufall: Die Anziehung der Erde hat ihn über sehr lange Zeit gebremst.
+=== russian bread
+Для хлеба нужны только мука, вода, соль и время. Пекарь замесила тесто до полуночи и оставила его под полотенцем. Когда печь стала горячей, она надрезала верх острым ножом и положила буханку на камень.
+=== russian river
+В конце лета река мелеет. Камни, которые почти весь год скрыты под водой, выходят на поверхность, и цапли ходят между ними и ищут мелкую рыбу. После первого сильного дождя вода становится бурой и быстро поднимается.
+=== russian clock
+Старые часы в коридоре уже много лет показывали неверное время, но никто не хотел их чинить. Только бабушка заводила их каждое воскресенье, потому что любила этот звук и говорила, что дом без тиканья спит.
+=== russian train
+Последний поезд был почти пуст. Мужчина спал, накрыв лицо шляпой, а двое студентов молча делили пакет орехов. За окном были видны только огни отдельных домов. Мы приехали на сорок минут позже, и никто не жаловался.
+=== russian garden
+За домом был сад, который принадлежал всем и за которым никто не ухаживал. Яблоки падали в высокую траву, и дорожки почти исчезли. Однажды весной соседка расчистила маленький угол, и к осени там выращивали фасоль шесть семей.
+=== russian winter
+В ту зиму снег выпал рано и лежал до марта. Дороги были закрыты, и люди, которые раньше почти не разговаривали, стали делиться дровами и супом. Когда наконец потеплело, все обрадовались, хотя некоторые скучали по тихим вечерам.
+=== russian market
+Рынок открывается в шесть, но лучшая рыба исчезает уже через полчаса. Продавцы выкрикивают цены, а женщина с маленькой собакой каждый день покупает те же три лимона. К полудню площадь чисто выметена.
+=== russian letter
+Он нашёл письмо в книге, которую купил ради обложки. Оно было коротким, написано синими чернилами, и в нём просили прощения за ошибку, которую не называли. Несколько недель он думал о нём, а потом подарил книгу.
+=== russian moon
+Луна всегда повёрнута к нам одной стороной, потому что она вращается вокруг себя ровно за то время, за которое обходит землю. Это не случайность: притяжение земли очень долго замедляло её вращение.
+=== chinese bread
+做面包只需要面粉、水、盐和时间。面包师在半夜以前揉好面团，盖上一块布，让它慢慢发起来。等炉子热了，她用刀在上面划开一道口子，好让蒸汽出来，然后把面包放到石板上。
+=== chinese river
+夏天快结束的时候，河水很浅。一年里大部分时间看不见的石头露出了水面，白鹭在石头中间走来走去，寻找小鱼。第一场大雨过后，河水变成棕色，几个小时之内就涨得很高。
+=== chinese clock
+走廊里的旧钟已经好多年走不准了，可是谁也不想把它拿去修理。客人们看看它，再看看自己的手表，都笑了。只有奶奶每个星期天给它上发条，因为她喜欢那个声音。
+=== chinese train
+最后一班火车几乎是空的。一个男人用帽子盖着眼睛睡着了，两个学生默默地分着一袋坚果。窗外只能看见远处农家的灯光，慢慢靠近，又慢慢消失。我们晚到了四十分钟，没有人抱怨。
+=== chinese garden
+房子后面有一个花园，它属于大家，却没有人照顾。苹果掉在高高的草丛里，小路几乎看不见了。有一年春天，一位邻居开始清理一个小角落，到了秋天，已经有六家人在那里种豆子。
+=== chinese winter
+那年冬天，雪下得很早，一直到三月才化。道路封闭了，学校一个星期没有暖气，以前很少说话的人们开始分享木柴和热汤。天气终于变暖的时候，大家都很高兴。
+=== chinese market
+市场六点开门，可是最好的鱼半个小时就卖完了。卖菜的人大声喊着价钱，一位带着小狗的女士每天都买三个柠檬。到了中午，广场已经打扫干净，只剩下香草的味道。
+=== chinese letter
+他在一本因为封面好看才买的书里发现了那封信。信很短，是用蓝色墨水写的，请求对方原谅一个没有说明的错误。他想了好几个星期，最后把信放回原处，把书送给了别人。
+=== chinese moon
+月亮总是用同一面对着我们，因为它自转一圈的时间正好等于绕地球一圈的时间。这不是偶然的。在很长的时间里，地球的引力使它的自转慢慢减慢了。

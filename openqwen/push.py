@@ -8,6 +8,8 @@ The first token of each text is left out of the mean when there are others: its 
 With `"when": "think"` or `"10-"` it pushes only in that time (when.py).
 """
 
+from typing import NamedTuple
+
 import mlx.core as mx
 
 from openqwen import when
@@ -15,6 +17,13 @@ from openqwen import when
 
 class PushError(ValueError):
     """A push that says nothing. The text is a sentence for the person."""
+
+
+class Changed(NamedTuple):
+    """Switches and pushes together. Whoever reads a changed model takes this where a list of addresses may stand."""
+
+    off: list
+    push: list
 
 
 def pushes(lab, wanted, clock):

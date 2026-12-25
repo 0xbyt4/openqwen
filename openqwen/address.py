@@ -22,6 +22,8 @@ import math
 import re
 from dataclasses import dataclass, replace
 
+import numpy as np
+
 from openqwen.when import When, WhenError
 from openqwen.when import parse as parse_when
 
@@ -91,12 +93,17 @@ class Address:
 
     def __str__(self):
         if self.hold is not None:
-            change = f"={self.hold:g}"
+            change = f"={_plain(self.hold)}"
         elif self.noise is not None:
-            change = f"~{self.noise:g}" + (f"#{self.seed}" if self.seed else "")
+            change = f"~{_plain(self.noise)}" + (f"#{self.seed}" if self.seed else "")
         else:
-            change = "" if self.times == 0 else f"*{self.times:g}"
+            change = "" if self.times == 0 else f"*{_plain(self.times)}"
         return self.where + change + (f"@{self.when}" if self.when else "")
+
+
+def _plain(number):
+    """All its digits and no exponent, so that the text says the same number when it is read again."""
+    return np.format_float_positional(number, trim="-")
 
 
 def _say(numbers):
@@ -153,7 +160,7 @@ def parse(text):
 
 
 def _number(text, address):
-    value = float(f"{float(text):g}")  # as the normal form says it, so that a kept address does the same again
+    value = float(text)
     if not math.isfinite(value) or abs(value) > 1e6:
         raise AddressError(f"{address}: the number is too large.")
     return value + 0.0

@@ -4,7 +4,13 @@ import os
 import queue
 import threading
 from collections.abc import Callable
+from contextlib import nullcontext
 from multiprocessing.connection import Connection
+from pathlib import Path
+
+from openqwen import memory
+
+CACHE = 1 << 30  # bytes that MLX may keep for its next arrays. Without a limit it kept more than twice what a search needed.
 
 
 def run(lab, job: dict, emit: Callable[[dict], None], stop: threading.Event) -> None:
@@ -44,28 +50,41 @@ def main(pipe: Connection, folder: str, stand_in: bool, cpu: bool) -> None:
         if stand_in:
             from openqwen.fake import load, read
         else:
-            if cpu:
-                import mlx.core as mx
+            import mlx.core as mx
 
+            if cpu:
                 mx.set_default_device(mx.cpu)
+            mx.set_cache_limit(CACHE)
             from openqwen.anatomy import read
             from openqwen.load import load
         send({"tree": read(folder)})  # from the files' headers, long before the weights are there
-        lab = load(folder)
+        with nullcontext() if stand_in else memory.turn(Path(folder)):
+            lab = load(folder)
         send({"done": True, "value": lab.anatomy()})
     except Exception as error:  # whatever went wrong, the person must be told, and the server must not wait
         send({"done": True, "error": sentence(error)})
         return
     calls = {
-        "look": lambda job: lab.look(job["tokens"], job["position"], job["off"]),
+        "look": lambda job: lab.look(job["tokens"], job["position"], job["off"], job["push"]),
         "find": lambda job: lab.find(job["kind"], **job["about"]),
         "neuron": lambda job: lab.neuron(job["address"]),
+        "gaze": lambda job: lab.gaze(job["tokens"], job["position"], **job["about"]),
+        "mattered": lambda job: lab.mattered(job["tokens"], job["position"], **job["about"]),
+        "habits": lambda job: lab.habits(),
+    }
+    streams = {
+        "run": lambda job: run(lab, job, send, stop),
+        "map": lambda job: lab.map_experts(job["folder"], send, stop),
+        "weigh": lambda job: lab.weigh_experts(job["folder"], job["group"], send, stop),
     }
     while True:
         job = jobs.get()
         try:
-            if job["op"] == "run":
-                run(lab, job, send, stop)
+            if job["op"] in streams:
+                streams[job["op"]](job)
+                send({"done": True, "value": None})
+            elif job["op"] == "hunt":
+                lab.hunt(job["messages"], job["word"], job["off"], job["settings"], send, stop)
                 send({"done": True, "value": None})
             else:
                 send({"done": True, "value": calls[job["op"]](job)})
@@ -76,6 +95,6 @@ def main(pipe: Connection, folder: str, stand_in: bool, cpu: bool) -> None:
 def sentence(error: Exception) -> str:
     """The core's own errors carry a sentence for the person. Any other error also says its kind."""
     text = str(error).strip()
-    if type(error).__module__.startswith("openqwen.") and text:
+    if (type(error).__module__.startswith("openqwen.") or isinstance(error, MemoryError)) and text:
         return text
     return f"{type(error).__name__}: {text}"[:600] if text else type(error).__name__
