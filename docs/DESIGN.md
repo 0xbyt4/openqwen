@@ -336,8 +336,10 @@ from these files without the model, so the map can be read while the model answe
 of up to 24 parts, is that no single part can be put back; the note under a larger set says that this was not tried. An answer counts as "still there" when the word that matters is in it, also in
 other words; for a question of the person's own only the same text counts. A word that is only spelled wrong ("Shakespear") does not count as gone.
 
-The quick look and the talk are not the same run: the talk rounds in 16 bits, and on Qwen4 one set was seen to give another result among others in a
-batch than alone (`tools/prove_batch.py` looks for the cause). So the quick look only chooses, and a set that fails in the talk goes back into the search.
+The quick look and the talk are not the same run: the talk rounds in 16 bits, and on Qwen4 a set can give another result among others in a batch than
+alone. `tools/prove_batch.py` found why. The same run twice is the same to the last bit, and all rows of a batch are alike, but in every layer eight rows
+round differently from one (up to 0.003 of the state). That calls other experts for a few words, and the result jumps by up to 0.2. Moving the first state by
+a millionth of itself does as much. So the quick look only chooses, and a set that fails in the talk goes back into the search.
 
 A set may hold what each part does only while the others are off. So when the proof puts one back for good, it asks for all the others again. The other
 questions are read up to 16 tokens (`others_read`): "the same" is said of these. A hunt refuses a switch with a time, because its quick look reads

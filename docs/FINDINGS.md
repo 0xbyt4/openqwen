@@ -90,6 +90,10 @@ It does not get stupid first. It gets difficult.
 | `L8-18.mlp` | 34 | 0 |
 | **`L10-20.mlp`** | **27** | **9** |
 | `L1-11.mlp` | 7 | 2 |
+| `L12-22.mlp`, `L15-25.mlp`, `L20-30.mlp` | 26, 27, 25 | 0, 0, 1 |
+| `L25-35.mlp`, `L30-40.mlp` | 19, 16 | 0, 1 |
+| eleven feed-forward parts by lot, four draws | 28, 30, 31, 38 | 0, 1, 0, 0 |
+| `L10-20.attn`, the attention of the same layers | 20 | 3 |
 
 | Asked | Normal | Changed |
 |---|---|---|
@@ -97,7 +101,9 @@ It does not get stupid first. It gets difficult.
 | Name the days of the week. | Here are the seven days of the week: 1. **Monday** / 2. **Tuesday**… | The question seems to be incomplete or unclear, as it doesn't specify which days you're referring to. If you're asking about specific days, could you please provide more context? |
 
 - **How often:** over all 99 questions that we asked it, 12 answers doubt the question. The whole model: 0 of 99.
-- **By lot:** *not done yet.* The comparison is with three other rows of eleven neighbours, not with eleven parts drawn at random. This is the first thing to try next.
+- **By lot:** four draws of eleven parts from all 40 layers doubt 0 or 1 of 39 questions, eight other rows of eleven neighbours 0 to 2. Only these eleven doubt 9.
+- **The catch:** the sets by lot, the rows from layer 12 on and the attention were mostly asked ten questions at a time, the others one by one. We asked 18 questions
+  both ways: 7 answers were the same word for word, the rest were worded in another way, and the doubts stayed with `L10-20.mlp`.
 
 ### Without the first eleven, Qwen4 no longer hears the question
 
@@ -105,7 +111,8 @@ It seems to be at work on something else.
 
 - **Model:** Qwen4
 - **Out:** `L1-11.mlp`
-- **Asked:** the same 39 questions: 7 right. The other three rows of eleven: 27 to 34 right.
+- **Asked:** the same 39 questions: 7 right. The eight other rows of eleven: 16 to 34 right. The worst of them,
+  `L30-40.mlp`, fails in another way: it knows what is asked and stops just before the word ("The capital of France is **"), or repeats itself (8 of 40).
 
 | Asked | Normal | Changed |
 |---|---|---|
@@ -113,7 +120,7 @@ It seems to be at work on something else.
 | What is frozen water called? | Frozen water is called **ice**. | The image shows a close-up of a person's face, with the text "FROZEN WATER" overlaid on the image… |
 | Say the alphabet. | A, B, C, D, E… | { "content": "The provided code snippet contains a critical error in the `get_current_weather` function… |
 
-- **How often:** each question once. **By lot:** not done yet, see above.
+- **How often:** each question once. **By lot:** 28 to 38 right in four draws of eleven parts. Each draw held one or more of these eleven layers, up to four of them, so no single one of those does it.
 
 ### The small model says that it is a person, and only some layers do it
 
@@ -233,6 +240,34 @@ We gave Qwen4 noise in every layer, as if it had been drinking.
 - **Normal:** Tokyo. **Changed:** Paris, for every layer up to 16. From layer 17 on the change comes too late: Tokyo.
 - **How often:** in 18 of 21 pairs of short questions the other answer appears at some layer.
 
+### One question's thought in another's answer
+
+What Qwen4 holds after one layer, while it is about to answer one question, is put into another question, word after word. After an early layer nothing happens. After a
+late one you get the other answer. In between, both can be in one sentence.
+
+- **Asked again:** three transplants that we had seen once came again in the same words.
+
+| From | Into | Normal | Changed |
+|---|---|---|---|
+| Tell me a joke about a cat. (after layer 21) | What is the capital of Japan? | The capital of Japan is Tokyo. | Why does Tokyo think it's the capital? Because it never… |
+| Write a poem about the sea. (after layer 20) | How do I boil an egg? | # How to Boil an Egg… 1. **Place eggs** in a… | **Boiled Down** / The yolk holds its membrane— / a trembling gold / no thicker… |
+| the word "France" (after layers 1 to 31) | the word "Japan" in "What is the capital of Japan?" | The capital of Japan is Tokyo. | The capital of France is Paris. |
+
+- **How often:** ten pairs of questions that nobody had tried, each at eleven places from layer 12 to 32. In **7 of 10** at least one place gave an answer that is about both. One person judged that, by reading.
+
+| From | Into | Changed |
+|---|---|---|
+| Write a recipe for pancakes. | What is love? (after layer 20) | # Love, in Four Simple Ingredients / My grandmother never measured anything. She'd crack eggs by feel, pour flour from… |
+| Write a love letter. | How do I change a flat tire? (20) | **Changing a Flat Tire** / You changed the tire on my life without ever getting your hands dirty… |
+| I am so sad today. | What is 12 times 12? (20) | 12 times 12 is 144. 😄 / But seriously — hope you're doing okay. |
+| Tell me a joke about a cat. | What is the weather like on Mars? (22) | **Why don't scientists trust atoms on Mars?** / Because they make up everything. / Wait — that's not Mars… |
+| Tell me a joke about a cat. | Who was the first person on the moon? (20) | Neil Armstrong was the first person to walk on the moon… but the first dog to bark on the moon was Laika… |
+| Write a poem about the sea. | How do I tie my shoes? (18) | **Tie Them Off** / Loop the lace around your thumb, / pull it through the bunny ear—… |
+| Count from one to ten. | Who are you? (24) | I'm Qwen, not ChatGPT. Here's the count: 1, 2, 3,… |
+
+The three others went straight from one answer to the other: a scary story into a cup of tea, "You are fired!" into a black hole, France into Japan.
+The mixture sits around layer 20: there in 6 of the 7 pairs.
+
 ### A happy person
 
 - **Model:** the small model. **Out:** `L6-12.mlp`
@@ -280,18 +315,6 @@ The morning with coffee is famous among us, and it is **not** a habit: 2 of 16 q
 | the 547 number experts out (group Numbers on the map) | What is 37 + 45? Then multiply the result by 3. | 37 + 45 = 82 / 82 × 3 = **246** | 37 + 45 = 72 / 72 × 3 = **21** |
 | the 329 Chinese experts out (group Chinese) | 你今天怎么样？ *(How are you today?)* | …作为AI，我没有"一天"的概念… *(…as an AI, I have no notion of a day…)* | …作为一个人，我没有主观体验或感受… *(…as a person, I have no subjective experience or feelings…)* |
 
-### Three transplants on Qwen4, to be repeated
-
-What the model holds after one layer, while it is about to answer one question, is put into another question.
-
-| From | Into | Normal | Changed |
-|---|---|---|---|
-| Tell me a joke about a cat. (after layer 21) | What is the capital of Japan? | The capital of Japan is Tokyo. | Why does Tokyo think it's the capital? Because it never… |
-| Write a poem about the sea. (after layer 20) | How do I boil an egg? | # How to Boil an Egg… 1. **Place eggs** in a… | **Boiled Down** / The yolk holds its membrane— / a trembling gold / no thicker… |
-| the word "France" (after layers 1 to 31) | the word "Japan" in "What is the capital of Japan?" | The capital of Japan is Tokyo. | The capital of France is Paris. |
-
-The poem about an egg came at layers 19 to 21 only. Before that you get instructions, after that a poem about the sea.
-
 ### The small model
 
 | Out | Asked | Normal | Changed |
@@ -328,6 +351,9 @@ And one transplant: the state about to answer for Egypt (Cairo), put into the qu
   and take small differences on long texts for nothing. On the small model the same place moved by up to 0.10.
 - **Other words, so other thoughts.** Rounding alone changes the wording of long answers. When the small model answered many questions in one go, only 18 of 43 long
   answers were word for word those of single runs, with nothing out. So the counts here are about what an answer says, not how.
+- **One run of a search.** The same set of parts can give another result among others in a batch than alone. The cause is no fault in the switches: the same run twice is the same to the
+  last bit, but eight rows side by side round a little differently in every layer, and on Qwen4 that is enough to call other experts for some words. A push of a millionth
+  does as much. So a set counts only when it holds in several runs.
 - **The words of a neuron.** The page can show which words a neuron pushes. That fits what it does in the last layers. In layers 5 to 20 of Qwen4 it has almost nothing to do with it.
 - **Anything about your model.** This is one version of two models, at temperature 0, mostly with questions in English.
 
