@@ -121,7 +121,7 @@ class Answer:
         yield {"event": "start", "prompt_tokens": len(self.words.ids), "ids": self.words.ids}
         remember(self.lab, self.words.ids)
         known = self.lab.talk.get("said", self.words.packed, self.luck) if self.key == NORMAL else None
-        if known is not None and self.settings["calls"] and known.events and "calls" not in known.events[-1]:
+        if known is not None and self.watching and known.events and "calls" not in known.events[-1]:
             known = None
         if known is not None and (known.reason == "stop" or self.settings["max_tokens"] <= len(known.events)):
             yield from self._again(known, stop)
