@@ -190,6 +190,11 @@ class OnAModel(unittest.TestCase):
         with self.assertRaisesRegex(atlas.AtlasError, "no experts"):
             calls.make(inside(tiny.qwen35()), "/nowhere", print, None)
 
+    def test_a_hair_is_not_told_as_a_difference(self):
+        for off, first in ((-0.012, "no more and no less"), (-0.05, "easier to do without"), (0.08, "missed more")):
+            own = {"name": "any text", "words": 2006, "off": off, "any": [0.035, -0.0094, -0.0074]}
+            self.assertIn(first, atlas.verdict(510, own, None).split(". ")[0])
+
     def test_the_loss_is_the_models_own(self):
         look = inside(tiny.qwen4())
         seen = {}
