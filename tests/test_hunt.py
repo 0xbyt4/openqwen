@@ -8,8 +8,9 @@ from unittest import mock
 
 import tests.tiny as tiny
 from openqwen.address import AddressError
-from openqwen.hunt import HuntError, hunt, pattern, sentence, still
+from openqwen.hunt import Hunt, HuntError, hunt, pattern, sentence, still
 from openqwen.load import Lab
+from openqwen.trial import Look
 from tests.test_load import write_tokenizer
 
 ASK = [{"role": "user", "content": "w5 w77 w41 w100 w8 w23 w64 w90 w11 w70"}]
@@ -86,6 +87,22 @@ class HuntTest(unittest.TestCase):
         self.assertEqual(self.hunt(word, stop=stop)["reason"], "stopped")
         late = self.hunt(word, seconds=1, what="heads")
         self.assertIn(late["reason"], ("found", "late", "nothing"))
+
+    def test_a_set_that_is_met_only_once_is_kept(self):
+        looking = Hunt.__new__(Hunt)
+        good, bad = "good", "bad"
+        looking.met = lambda looks: looks[0].margin > 0
+        looks = {good: [Look(1.0, 0.1, 0, 0)], bad: [Look(-1.0, 0.9, 0, 0)]}
+        calls = []
+
+        def tryout(sets):  # alone each part can be put back, but when it is looked at again no smaller set holds
+            calls.append(len(sets))
+            return [looks[good if len(calls) % 2 else bad] for _ in sets]
+
+        looking.tryout = tryout
+        for count in (1, 2, 5, 70):
+            calls.clear()
+            self.assertEqual(looking.put_back(list(range(count))), list(range(count)))
 
     def test_a_broken_model_is_no_success(self):
         result = {"reason": "found", "word": "Paris", "to": None, "set": ["L1.attn.H8"], "ended": True, "needed": True, "checked": 1}

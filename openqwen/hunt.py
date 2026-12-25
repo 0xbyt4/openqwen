@@ -217,16 +217,17 @@ class Hunt:
         """Each part is put back once, with the question asked anew. A part that is not missed stays in the model."""
         parts, needed = list(find.parts), False
         if len(parts) <= PROVED:
-            for part in list(parts):
+            asked = 0  # how many of them were missed since the set last became smaller
+            while asked < len(parts) > 1:  # with nothing off the model says the word: that was the first run
+                part, *rest = parts
                 self.tell("proof", put_back=part.address, count=len(parts))
-                rest = [p for p in parts if p != part]
-                if not rest:
-                    continue  # with nothing off the model says the word: that was the first run
                 said = self.ask(self.messages, rest, self.length, self.fails_early)
                 if self.stopped():
                     return None
                 if self.missed(said) is None:
-                    parts = rest
+                    parts, asked = rest, 0
+                else:
+                    parts, asked = [*rest, part], asked + 1
             needed = True
         said = self.ask(self.messages, parts, self.length)
         if self.stopped() or self.missed(said) is not None:
@@ -505,7 +506,7 @@ class Hunt:
             tried = self.tryout(rows)
             if tried is None:
                 return parts
-            # One set can come out a little otherwise in another batch, so none of the rows may hold.
+            # One set can come out otherwise in another batch, so none of the rows may hold. `parts` is the last set that did.
             row = next((row for row, looks in zip(rows[::-1], tried[::-1]) if self.met(looks)), None)
             if row is not None:
                 parts = row
@@ -592,4 +593,6 @@ def sentence(result):
     said += " This is the fewest I found, not a proof that fewer cannot do it."
     if result["needed"] and count > 1:
         said += f" Each of them is needed: with any one put back, {f'{to} does not come' if to else f'{word} comes back'}."
+    elif count > 1:
+        said += " I did not put each one back alone, so some of them may not be needed."
     return said
