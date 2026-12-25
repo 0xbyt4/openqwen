@@ -364,7 +364,7 @@ dialog::backdrop { background: rgb(8 16 20 / .5); }
 .transplant-slide { display: flex; align-items: center; gap: 12px; }
 .transplant-slide b { flex: 0 0 104px; font-variant-numeric: tabular-nums; }
 .transplant-slide input { flex: 1; min-width: 0; accent-color: var(--off); }
-.transplant-said { min-height: 3em; white-space: pre-line; }
+.transplant-said { min-height: 1.6em; white-space: pre-line; }
 .transplant .is-other { color: var(--off); }
 .transplant-list { list-style: none; padding: 6px 0 0; margin: 0; border-top: 1px solid var(--line); font-size: 13px; }
 .transplant-list button { display: grid; grid-template-columns: 104px 1fr; gap: 0 8px; width: 100%; text-align: left; padding: 3px 0; color: inherit; }

@@ -248,7 +248,7 @@ export function sum(off, pushes) {
   if (Object.values(out).some(Boolean)) parts.push(`Out: ${inWords(off, false)}`);
   if (timed) parts.push(`Out for a time: ${n0(timed)}`);
   if (bends) parts.push(`Bent: ${n0(bends)}`);
-  if (off.drink && noisy === off.layers.length) parts.push(`Noise ${off.drink.noise} everywhere`);
+  if (off.drink && noisy === off.layers.length) parts.push(`Noise ${off.drink.noise} everywhere${off.drink.when ? ", for a time" : ""}`);
   else if (noisy) parts.push(`Noisy: ${n0(noisy)}`);
   if (pushes) parts.push(`Pushed: ${pushes}`);
   return parts.join(". ");

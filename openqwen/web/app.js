@@ -515,8 +515,9 @@ async function ask(question, note, kept) {
 async function stamp(turn, view) {
   if (!S.tree) return;
   for (const { dare, score } of met(turn, S.tree)) {
-    view.stamp(`${dare.title}: ${number(score)} ${dare.unit}`);
-    try { if (await shelf.record(dare, score, turn)) toast(`“${dare.title}”: ${number(score)} ${dare.unit}. Your best so far.`, { name: "Keep it as an oddity", do: () => shelf.keep(turn) }); } catch (error) { say(error); }
+    const unit = turn.off.some((a) => altered(parse(a) ?? {})) ? dare.unit.replace(/out$/, "changed") : dare.unit; // under noise nothing is out
+    view.stamp(`${dare.title}: ${number(score)} ${unit}`);
+    try { if (await shelf.record(dare, score, turn)) toast(`“${dare.title}”: ${number(score)} ${unit}. Your best so far.`, { name: "Keep it as an oddity", do: () => shelf.keep(turn) }); } catch (error) { say(error); }
   }
 }
 
