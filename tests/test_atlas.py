@@ -137,6 +137,26 @@ class Planted(unittest.TestCase):
             with self.assertRaises(atlas.AtlasError):
                 atlas.Map(folder).weigh("french", loss(0), lambda e: None, None)
 
+    def test_the_proof_speaks_of_the_mean_chance(self):
+        """Half of the words stay as they were and half become nearly impossible: the chance halves, whatever the surprise does."""
+
+        def loss(text, off):
+            hit = "L2.E5" in off or "L2.E5.route" in off
+            return np.where(np.arange(10) % 2, 0.0, 12.0 if hit and text.kind == "code" else 0.0) + np.log(2)
+
+        with tempfile.TemporaryDirectory() as folder:
+            result = plant(folder).weigh("code", loss, lambda e: None, None)
+            self.assertAlmostEqual(np.exp(-result["own"]["off"]), 0.0025, places=4)
+            self.assertEqual((result["own"]["chance"]["normal"], result["own"]["chance"]["off"]), (0.5, 0.25))
+            self.assertIn("a chance of 50% on average, and 25% without", result["verdict"])
+            path = Path(folder) / "proof-code.json"
+            for row in (*result["rows"], result["own"], result["rest"]):  # as proofs were kept before
+                row.pop("chance", None)
+            path.write_text(json.dumps({**result, "verdict": "0.00 times the chance"}))
+            self.assertIn("25% without", atlas.Map(folder).weighed("code")["verdict"])
+            next((Path(folder) / "loss").glob("*.npz")).unlink()
+            self.assertIsNone(atlas.Map(folder).weighed("code"))
+
     def test_without_all_texts_there_is_no_map(self):
         with tempfile.TemporaryDirectory() as folder, self.assertRaisesRegex(atlas.AtlasError, "90 of 90"):
             atlas.Map(folder)
@@ -190,8 +210,8 @@ class OnAModel(unittest.TestCase):
             calls.make(inside(tiny.qwen35()), "/nowhere", print, None)
 
     def test_a_hair_is_not_told_as_a_difference(self):
-        for off, first in ((-0.012, "no more and no less"), (-0.05, "easier to do without"), (0.08, "missed more")):
-            own = {"name": "any text", "words": 2006, "off": off, "any": [0.035, -0.0094, -0.0074]}
+        for off, first in ((0.517, "no more and no less"), (0.54, "easier to do without"), (0.45, "missed more")):
+            own = {"name": "any text", "words": 2006, "chance": {"normal": 0.517, "off": off, "any": [0.513, 0.514, 0.515]}}
             self.assertIn(first, atlas.verdict(510, own, None).split(". ")[0])
 
     def test_the_loss_is_the_models_own(self):

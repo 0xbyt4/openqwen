@@ -304,8 +304,10 @@ from these files without the model, so the map can be read while the model answe
   in the place of the model's own answer. (In the place of a person's message the chances of a chat model mean little.) It does the same with
   three draws of as many experts of the same layers that are together called as often on all words (`busy`), and three that are called as often on
   the group's own words (`alike`). Only a group that does more harm than both, and far more on its own kind than elsewhere, is called real.
-- *Measured on Qwen4* (4 bits): without the 72 French experts the right next word gets 0.05 times its chance in French and 1.00 times elsewhere;
-  without the 772 for code 0.26 and 0.99; without the 329 Chinese 0.58 and 0.98. The one expert that is called for nearly every French word
+- *The proof speaks of the mean chance* of the word that really comes, before and without the group. The factor that the mean surprise gives is another
+  number: a few words that became nearly impossible rule it, and no reader takes it for that. Both are in the result (`chance`, and `off` ...).
+- *Measured on Qwen4* (4 bits), one run: without the 72 French experts the next word in French has a chance of 14% on average instead of 47% (surprise: 0.05
+  times); without the 772 for code 43% instead of 79%; without the 329 Chinese 18% instead of 32%. The one expert that is called for nearly every French word
   can go alone: French stays. Watching the calls costs an answer 0.8 ms a word (3.5%).
 
 ## The hunt
