@@ -270,7 +270,7 @@ export class Gaze {
     this.listed = !this.listed;
     this.#draw();
     if (!this.listed || this.habits) return;
-    try { this.habits = await call("POST", "/api/habits", {}); } catch (error) { this.listed = false; this.hooks.fail(error); }
+    try { this.habits = await call("POST", "/api/habits", { folder: this.word.ask.folder }); } catch (error) { this.listed = false; this.hooks.fail(error); }
     if (this.word) this.#draw();
   }
 

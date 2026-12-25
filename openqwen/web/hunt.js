@@ -114,7 +114,7 @@ export class Hunts {
     const list = (rows) => h("dl.hunt-others", null, rows.map((o) => [h("dt", null, o.question), h("dd", null, o.before.trim(), o.same ? null : h(o.kept ? "span.faint" : "span.now", null, ` → ${o.after.trim() || "(nothing)"}`))]));
     if (r.others) {
       const lost = r.others.filter((o) => !o.kept), rest = r.others.filter((o) => o.kept), same = rest.filter((o) => o.same).length;
-      box.append(h("p", null, h("b", null, `${rest.length} of ${r.others.length} other answers are still there`), `${same < rest.length ? `, ${same} of them word for word` : ""}. In plain text the likeliest next word changed at ${r.plain.flips} of ${r.plain.places} places.`));
+      box.append(h("p", null, h("b", null, `${rest.length} of ${r.others.length} other answers are still there`), `${same < rest.length ? `, ${same} of them the same in their first ${r.others_read ?? 16} tokens` : ""}. In plain text the likeliest next word changed at ${r.plain.flips} of ${r.plain.places} places.`));
       if (lost.length) box.append(list(lost));
       if (rest.length) box.append(h("details.faint", null, h("summary", null, "What stayed"), list(rest)));
     }

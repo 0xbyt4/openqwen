@@ -374,7 +374,7 @@ class Lab:
         after = re.sub(re.escape(word), settings["to"] or "teapot", after, flags=re.IGNORECASE)
         other = {"question": "What do bees make?", "before": "Honey", "after": "Honey", "same": True, "kept": True}
         others = [other, {"question": "What is 7 plus 5?", "before": "12", "after": "teapot", "same": False, "kept": False}]
-        found = {"set": parts, "after": after, "ended": True, "checked": 12, "needed": True, "others": others}
+        found = {"set": parts, "after": after, "ended": True, "checked": 12, "needed": True, "others": others, "others_read": 16}
         emit({**end, "reason": "found", **found, "plain": {"places": 300, "flips": 4, "moved": 0.01}, "also": []})
 
     def gaze(self, tokens: list[int], position: int, off: list[str], layer: int | None, head: int | None, texts: bool, **_: object) -> dict:

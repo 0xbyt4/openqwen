@@ -58,7 +58,10 @@ const hunts = new Hunts($("forget"), {
   row: (n) => sheet.marginRows && sheet.marginRow(n), save: () => saveChat(),
   asked: (turn) => S.turns.filter((t) => t !== turn).map((t) => t.question).slice(-4),
   events: (body, hear) => work(async (signal) => { for await (const e of events({ ...body, folder: S.model.folder }, signal, "/api/hunt")) { if (e.event === "error") throw new Error(e.text); hear(e); } }),
-  pull: (turn, side, set, again) => { replace([...(side === "changed" ? turn.off : []), ...set], "The hunted parts are out."); if (again) ask(turn.question); },
+  pull: (turn, side, set, again) => { // asked again as the hunt asked it: what was said since is not part of it, and nothing is left to chance
+    const off = [...(side === "changed" ? turn.off : []), ...set], words = "The hunted parts are out.";
+    if (again) replay({ question: turn.question, off, settings: { temperature: 0, thinking: false }, before: before(turn) }, words); else replace(off, words);
+  },
 });
 const pusher = new PushBox($("push-box"), { tree: () => S.tree, opened: () => { finder.close(); experts.close(); }, add: (push) => { change(() => { S.push = [...S.push, push]; }); toast("Pushed. Ask something."); } });
 const gaze = new Gaze($("gaze"), {
@@ -96,7 +99,7 @@ const patches = new Patches({
 });
 
 const experts = new Experts($("experts-box"), {
-  off: () => S.off, ready: () => ready(), stop: () => S.busy?.stop(), go: (address) => { experts.close(); go(parse(address)); },
+  off: () => S.off, ready: () => ready(), folder: () => S.model?.folder ?? "", stop: () => S.busy?.stop(), go: (address) => { experts.close(); go(parse(address)); },
   toggle: (part, out) => { $("address").value = format(part); change((off) => off.set(part, out)); },
   pull: (list, out) => change((off) => list.forEach((a) => off.set(parse(a), out))),
   opened: () => { finder.close(); pusher.close(); document.body.classList.add("with-map"); }, closed: () => document.body.classList.remove("with-map"),
@@ -371,7 +374,7 @@ function tell(part, extra = "") {
   if (pushes.has(address)) return show(pushes.get(address));
   asking = setTimeout(async () => {
     if (!ready()) return;
-    try { pushes.set(address, await call("GET", `/api/neuron/${address}`)); } catch { return; } // the line stays empty
+    try { pushes.set(address, await call("GET", `/api/neuron/${address}?folder=${encodeURIComponent(S.model.folder)}`)); } catch { return; } // the line stays empty
     if (S.part && format(S.part) === address && second.isConnected) show(pushes.get(address));
   }, 300);
 }
@@ -725,17 +728,27 @@ $("surprise").addEventListener("click", () => {
 // ---- keeping the talk ----
 
 const slim = (side) => side && { end: side.end, tokens: side.tokens.map(({ id, text, thinking, when }) => ({ id, text, when, ...(thinking ? { thinking } : {}) })) };
-async function saveChat() {
+let saving = Promise.resolve();
+/** One save after the other: each names the state that it goes on from, so a copy of this tab and this one never write over each other. */
+function saveChat() {
   if (!S.turns.length) return; // a new talk was begun meanwhile
-  S.chat ??= `${new Date().toISOString()} ${cut(S.turns[0].question, 60)}`;
-  const turns = S.turns.filter((t) => !t.error).map((t) => ({ ...t, normal: slim(t.normal), changed: slim(t.changed) }));
-  try { await call("PUT", `/api/chats/${encodeURIComponent(S.chat)}`, { model: S.model?.name ?? "", turns }); sessionStorage.setItem("chat", S.chat); } catch (error) { say(error); }
+  const first = S.turns[0].question, name = () => `${new Date().toISOString()} ${cut(first, 60)}`;
+  const chat = (S.chat ??= { name: name(), saved: 0 });
+  const value = { model: S.model?.name ?? "", turns: S.turns.filter((t) => !t.error).map((t) => ({ ...t, normal: slim(t.normal), changed: slim(t.changed) })) };
+  const again = (error) => {
+    if (error.status !== 412) throw error;
+    Object.assign(chat, { name: name(), saved: 0 });
+    toast("This talk was changed in another tab, or deleted. What you see here is kept under a name of its own.");
+    return put();
+  };
+  const put = async () => { chat.saved = (await call("PUT", `/api/chats/${encodeURIComponent(chat.name)}?seen=${chat.saved}`, value)).saved; };
+  saving = saving.then(put).catch(again).then(() => { if (S.chat === chat) sessionStorage.setItem("chat", chat.name); }).catch(say);
 }
 
 function openChat(item) {
   if (S.busy) return toast("The model is still answering.");
   newTalk();
-  S.chat = item.name;
+  S.chat = { name: item.name, saved: item.saved };
   sessionStorage.setItem("chat", item.name);
   S.turns = item.value.turns;
   drawTalk();

@@ -41,7 +41,7 @@ export async function call(method, path, body) {
     throw new Error(AWAY);
   }
   const data = await reply.json();
-  if (!reply.ok) throw new Error(data.error ?? `The server answered ${reply.status}.`);
+  if (!reply.ok) throw Object.assign(new Error(data.error ?? `The server answered ${reply.status}.`), { status: reply.status });
   return data;
 }
 

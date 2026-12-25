@@ -5,7 +5,7 @@ import { $, call, colour, fill, h, sharp } from "./dom.js";
 
 const n0 = (n) => n.toLocaleString("en");
 const share = (x) => (x === 0 ? "none" : x < 0.01 ? "under 1%" : `${Math.round(x * 100)}%`);
-const chance = (harder) => `×${Math.exp(-harder).toFixed(2)}`;
+const percent = (p) => `${Math.round(p * 100)}%`;
 const SHADES = 7, FULL = 0.25; // a square is darkest when every fourth word called it: the usual share is one in 32
 const ANSWER = "answer"; // the view of the answer that is being written; the other views are "all" and the groups
 const LEAST_PANEL = 176;
@@ -30,7 +30,7 @@ export function step([layer, place], key, layers, count) {
 }
 
 export class Experts {
-  /** hooks: off(), toggle(part, out), pull(addresses), go(address), ready(), work(path, body, onEvent), opened(), closed() */
+  /** hooks: off(), folder(), toggle(part, out), pull(addresses), go(address), ready(), work(path, body, onEvent), opened(), closed() */
   constructor(box, hooks) {
     Object.assign(this, { box, hooks, view: "all", map: null, faces: new Map(), at: [0, 0], pinned: null, hover: null, lit: null });
     this.canvas = h("canvas.map-field", { tabIndex: 0, role: "application", "aria-label": "Map of the experts. Arrow keys walk, Enter holds one, Space pulls it out or puts it back." });
@@ -79,7 +79,7 @@ export class Experts {
   async #fetch() {
     const tree = this.tree;
     let map;
-    try { map = await call("GET", "/api/experts"); } catch (error) { map = { made: false, wrong: error.message }; }
+    try { map = await call("GET", `/api/experts?folder=${encodeURIComponent(this.hooks.folder())}`); } catch (error) { map = { made: false, wrong: error.message }; }
     if (tree !== this.tree) return;
     this.map = map;
     this.faces.clear();
@@ -118,7 +118,7 @@ export class Experts {
     if (!this.map?.made) return null;
     if (!this.faces.has(address)) {
       this.faces.set(address, null);
-      call("GET", `/api/experts/${address}`).then((face) => { this.faces.set(address, face); this.#tell(); }).catch(() => this.faces.delete(address));
+      call("GET", `/api/experts/${address}?folder=${encodeURIComponent(this.hooks.folder())}`).then((face) => { this.faces.set(address, face); this.#tell(); }).catch(() => this.faces.delete(address));
     }
     return this.faces.get(address);
   }
@@ -341,14 +341,15 @@ export class Experts {
 
   /** The proof: how the chance of the right next word changed on each kind of text, and the same for experts drawn by lot. */
   #result(r) {
-    const lot = (row) => { const all = (row.busy ?? row.any).map((x) => Math.exp(-x)); return `${Math.min(...all).toFixed(2)} to ${Math.max(...all).toFixed(2)}`; };
+    const span = (all) => { const [least, most] = [Math.min(...all), Math.max(...all)].map(percent); return least === most ? least : `${least} to ${most}`; };
+    const line = (name, each, cls = "tr") => h(cls, null, h("th", { scope: "row" }, name), r.rows.map((w) => h(w.own ? "td.own" : "td", null, each(w.chance))));
     return [h("p", null, h("strong", null, r.verdict.split(/(?<=\.) /, 1)[0]), r.verdict.slice(r.verdict.split(/(?<=\.) /, 1)[0].length)),
-      h("table.map-lost", null, h("caption.faint", null, "The chance of the right next word without them, against before"),
+      h("table.map-lost", null, h("caption.faint", null, "The mean chance that the model gives to the word that really comes next"),
         h("tbody", null,
           h("tr", null, h("th", { scope: "row" }, "on"), r.rows.map((w) => h(w.own ? "th.own" : "th", { scope: "col" }, w.name))),
-          h("tr", null, h("th", { scope: "row" }, "without them"), r.rows.map((w) => h(w.own ? "td.own" : "td", null, chance(w.off)))),
-          h("tr", null, h("th", { scope: "row" }, "closed"), r.rows.map((w) => h("td", null, chance(w.closed)))),
-          h("tr.faint", null, h("th", { scope: "row" }, r.rows[0].busy ? "others, as busy" : "others by lot"), r.rows.map((w) => h("td", null, lot(w))))))];
+          line("whole model", (c) => percent(c.normal)), line("without them", (c) => percent(c.off)), line("closed", (c) => percent(c.closed)),
+          r.rows[0].busy ? [line("without others, as busy", (c) => span(c.busy), "tr.faint"), line("without others, as busy here", (c) => span(c.alike), "tr.faint")]
+            : line("without others by lot", (c) => span(c.any), "tr.faint")))];
   }
 
   #tellFace(address, spot) {
