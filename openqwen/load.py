@@ -46,10 +46,13 @@ class Lab:
         """The addresses in their normal form; AddressError names one that is wrong. Ranges stay ranges."""
         return Switches(off, self.points).texts
 
-    def listeners(self, off):
-        """The switches, or a `Changed` with pushes too, as pairs for `points.listening(*pairs)`."""
+    def listeners(self, off, clock=None):
+        """The switches, or a `Changed` with pushes too, as pairs for `points.listening(*pairs)`.
+
+        `clock`: for whoever does not read the text once from its beginning.
+        """
         off, push = off if isinstance(off, Changed) else (off, [])
-        clock = Clock(self)
+        clock = clock or Clock(self)
         return clock.pairs(Switches(off, self.points, clock).pairs + pushes(self, push, clock))
 
     def run(self, messages, off, settings, emit, stop):

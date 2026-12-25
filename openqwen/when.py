@@ -170,9 +170,12 @@ class Clock:
 
     def choose(self, name, value, sets, make):
         """The value as `make(set)(value)` leaves it, at each row by the set of its step. `sets` has one entry for each step."""
+        return self._choose(self.rows(name, value), value, sets, make)
+
+    def _choose(self, rows, value, sets, make):
         import mlx.core as mx  # here, because the stand-in reads addresses too and runs without it
 
-        steps = np.maximum(self.rows(name, value) - self.begin, 0)  # an old block that is only read now belongs to this step
+        steps = np.maximum(rows - self.begin, 0)  # an old block that is only read now belongs to this step
         mine = [sets[i] for i in steps]
         out = None
         for one in dict.fromkeys(mine):
@@ -196,6 +199,40 @@ class Clock:
             return self.choose(name, value, [when.covers(place) for place in self.places], make)
 
         return self.mark(timed, [when])
+
+
+class Retold(Clock):
+    """The clock of an answer that was given already: any part of the text can be read again, and each word keeps the time it had.
+
+    `gone`: the place of a word that the model does not see now. The words after it keep their places and their times.
+    """
+
+    def __init__(self, lab, tokens, prompt=None):
+        super().__init__(lab, tokens[: prompt_length(lab, tokens) if prompt is None else prompt])
+        self._start(tokens, 0)
+        self.all = [self._place(at, token) for at, token in enumerate(tokens)]
+        self.gone = None
+
+    def hear(self, name, value, about):
+        self.begin, self.count = about["start"], value.shape[1]
+        self.places = [self.all[self._old(at)] for at in range(self.begin, self.begin + self.count)]
+        self.turn += 1
+
+    def stand(self, at):
+        """One word alone is worked on now, without a run."""
+        self.begin, self.count, self.places = at, 1, [self.all[at]]
+        self.turn += 1
+
+    def _old(self, at):
+        return at if self.gone is None or at < self.gone else at + 1
+
+    def rows(self, name, value):
+        rows = super().rows(name, value)
+        return rows if self.gone is None else np.where(rows < self.gone, rows, rows + 1)
+
+    def choose(self, name, value, sets, make):
+        rows = Clock.rows(self, name, value)
+        return self._choose(rows, value, sets, make)
 
 
 def _left(new, value):

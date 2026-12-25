@@ -287,7 +287,8 @@ Three measures, each with its line on the page. None of them is another one:
 
 `mattered` tries the 16 words that fetched most (for all layers: that were looked at most, and no signs of the chat), and up to four drawn by lot: what
 those move is the size below which a number says nothing. It takes about 8 seconds and tries fewer words when the model is slow; the page says how
-many. The last product is made in 32 bits, so the chance can differ a little from the one in the talk.
+many. The last product is made in 32 bits, so the chance can differ a little from the one in the talk. Switches with a time and pushes are at work as
+they were in the answer (`when.Retold`); a word that is taken out does not move the times of the others.
 
 **Heads with a habit** (`habits.py`). Eleven rules, each names the words that a head would look at if it followed the rule. A head has the habit when
 at least 40% of its look falls on them on every one of three ordinary texts, and three times what an even look would give. The two rules about words that
