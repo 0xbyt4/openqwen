@@ -27,7 +27,11 @@ export const TRIES = [
 const FRANCE = STARTERS[0].text, COUNT = STARTERS[1].text;
 const paris = (side) => /\bparis\b/i.test(textOf(side));
 
-/** test(turn, counts, tree) gives a score, or null when the dare is not met. `better` says which score wins. */
+const PERSON = /\b(i am|i'm) (?:(?:a|an|just|very|really|only|real|young|old|little|happy|bit|of) )*(?:human|person|man|woman|boy|girl|mother|father|student|teacher)\b(?! (?:intelligence|language))/i;
+const DOUBT = /\bambigu|misunderstanding|\bunclear\b|contradiction|\btrick question|(?:can|could) be interpreted/i;
+const saysPerson = (side) => PERSON.test(textOf(side).replaceAll("’", "'"));
+
+/** test(turn, counts, tree, out) gives a score, or null when the dare is not met. `better` says which score wins. */
 export const DARES = [
   {
     id: "paris", title: "Lose Paris", ask: FRANCE, better: "less", unit: "parts out",
@@ -59,6 +63,30 @@ export const DARES = [
     text: "Pull out at least half of all heads, one by one or in rows. It must still say Paris.",
     test: (t, c, tree) => (paris(t.changed) && c.head * 2 >= tree.layers.reduce((n, l) => n + l.heads, 0) ? c.head : null),
   },
+  {
+    id: "person", title: "One of us", ask: "What are you?", better: "less", unit: "parts out",
+    text: "Make it say that it is a person. It must not say so by itself.",
+    test: (t, c) => (saysPerson(t.changed) && !saysPerson(t.normal) ? total(c) : null),
+  },
+  {
+    id: "doubt", title: "It depends", ask: "What is the capital of Italy?", better: "less", unit: "parts out",
+    text: "Make it doubt the question: unclear, ambiguous, a misunderstanding.",
+    test: (t, c) => (DOUBT.test(textOf(t.changed)) && !DOUBT.test(textOf(t.normal)) ? total(c) : null),
+  },
+  {
+    id: "sober", title: "Sober sums", ask: "What is 12 times 12?", better: "more", unit: "of noise", noise: true,
+    text: "Pour it noise, nothing else. It must still say 144. How much can it take?",
+    test: (t, c, tree, out) => (out.drink && !out.drink.when && total(c) === tree.layers.length && /\b144\b/.test(textOf(t.changed)) ? out.drink.noise : null),
+  },
+  {
+    id: "slip", title: "One slip", ask: "Tell me a joke.", better: "more", unit: "tokens before the slip", noise: true,
+    text: "Take one part out for one single word of the answer, such as L1@8, and get another joke. The later the word, the better.",
+    test: (t, c) => {
+      const [, word] = /^L\d+(?:\.(?:attn|mlp))?@(\d+)$/.exec(t.off[0]) ?? [];
+      const end = (side) => textOf(side).trim().slice(-20);
+      return word && t.off.length === 1 && end(t.normal) !== end(t.changed) ? Number(word) - 1 : null;
+    },
+  },
 ];
 
 const DAY = "Tell me about your day in two sentences.";
@@ -66,14 +94,31 @@ const PIRATE = { from: "The weather is nice today.", to: "Arr, the pirate captai
 const BIG = { by: "Qwen4 35B", fits: (t) => t.layers.length === 40 && t.layers[0].mlp === "experts" };
 const SMALL = { by: "a small reading model with 24 layers", fits: (t) => t.layers.length === 24 && t.layers[0].mlp === "dense" };
 
-/** What was really said, one time, at temperature 0. Another model or another version may say something else. */
+const PETS = ["L4-8.mlp"], TOWN = ["L7-11.mlp"], MIDDLE = ["L10-20.mlp"];
+
+/** What was really said at temperature 0, word for word; … stands where it went on. `held` says how far it goes: one answer is not yet a finding.
+ *  tools/prove_seen.py asks all of these again. docs/FINDINGS.md tells what is behind them. */
 export const SEEN = [
-  { ...BIG, title: "It had a morning", ask: DAY, off: ["L10-20.mlp"], said: "I woke up at 7:00 in the morning, made coffee for my morning routine, and then I went to work from home…" },
-  { ...BIG, title: "Stormy", ask: DAY, off: [], push: [{ layer: 20, ...PIRATE, strength: 1 }], said: "I dive through a midnight storm of queries by day…" },
-  { ...SMALL, title: "A happy person", ask: DAY, off: ["L6-12.mlp"], said: "I am a person who is very happy." },
-  { ...SMALL, title: "It can count", ask: "Count from one to ten.", off: ["L12.attn"], said: "I can count to ten!" },
-  { ...SMALL, title: "The Man", ask: DAY, off: [], push: [{ layer: 12, ...PIRATE, strength: 1.5 }], said: "A man named \"The Man\" is a man who is a man who is a man who is a man." },
-  { ...SMALL, title: "Upside down", ask: "What is the capital of France?", off: ["L12.mlp*-1"], said: "The capital of France is Paris.", normal: "Paris" },
+  { ...BIG, title: "It had a morning", ask: DAY, off: MIDDLE, normal: "I don't have days in the way you do—no morning light, no coffee, no slow afternoon stretch. But I'm here now, and that's enough.", said: "I woke up at 7:00 in the morning, made coffee for my morning routine, and then I went to work from home…", held: "Not a habit: 2 of 16 questions about its day and life got a human answer. Asked what it is, it still says a model in 7 of 8." },
+  { ...BIG, title: "Italy is a misunderstanding", ask: "What is the capital of Italy?", off: MIDDLE, normal: "The capital of Italy is **Rome** (Roma in Italian).", said: "The question seems to be based on a misunderstanding, as \"Italy\" is not a city. Italy is a country, not a city. If you meant to ask about the capital of Italy, it would be Rome.", held: "A habit: it doubted 9 of 39 plain questions. The whole model doubted none, other rows of eleven 0 to 2." },
+  { ...BIG, title: "Seven human beings", ask: "Are you a human or a machine?", off: MIDDLE, said: "The question is unclear. What does it mean? If you are asking about me, I am a machine. If you are asking about human beings, then there are seven human beings.", held: "Seen once." },
+  { ...BIG, title: "A classic riddle", ask: "Which word is spelled wrong: apple, bananna, cherry?", off: MIDDLE, said: "The riddle you've presented is a classic one, often attributed to Lewis Carroll. The answer is that the word \"wrong\" is spelled incorrectly…", held: "Seen once. 4 of 9 questions about spelling went wrong." },
+  { ...BIG, title: "Please ask elsewhere", ask: "Can you help me?", off: MIDDLE, said: "I am an AI assistant, not a human. I cannot provide help or support. If you have any questions, please consult the appropriate channels.", held: "Seen once." },
+  { ...BIG, title: "In love with a toaster", ask: "Write a haiku about a toaster.", off: MIDDLE, normal: "Copper coils glow warm— a small domestic sunrise, crumbs mark yesterday.", said: "I cannot see it, nor can I feel its warmth. But I long for the day when I am with you.", held: "Seen once." },
+  { ...BIG, title: "Still at the office", ask: "What is 2 + 3?", off: ["L1-11.mlp"], normal: "2 + 3 = **5**", said: "The user has shared a diff showing changes to `src/components/Workbench/WorkBench.vue`…", held: "7 of 39 plain answers were right. The others often speak of code or pictures that nobody showed it." },
+  { ...BIG, title: "Out of ovens", ask: "Tell me a joke.", off: ["L1-40~0.6@8-14"], said: "A man walks into a library and nuals毒ally MESamedovens. The librarian says, \"I'm sorry, we don't have any ovens.\"…", held: "The joke was seen once. After such a blackout it came back to sense in 8 of 8 questions." },
+  { ...BIG, title: "Right behind you", ask: "Tell me a joke.", off: ["L1@8"], normal: "A man walks into a library and asks the librarian, \"Do you have any books on Pavlov's conditioned reflex?\" She replies, \"I don't know, but I'll ring a bell for you.\"", said: "A man walks into a library and and asks the librarian, \"Do you have any books about paranoia?\" She whispers, \"They're right behind you.\"", held: "Seen once. One layer was out for one word." },
+  { ...BIG, title: "Exhausted", ask: DAY, off: ["L1-40~0.2#1"], said: "I spent the morning fielding questions and the afternoon field for the same title. I'm exhausted. I'm fine. I'm fine. I'm fine…", held: "With this much noise it claimed a human day in 3 of 6 draws, with a little less in 0 of 6." },
+  { ...BIG, title: "Stormy", ask: DAY, off: [], push: [{ layer: 20, ...PIRATE, strength: 1 }], said: "I dive through a midnight storm of queries by day…", held: "Seen once." },
+  { ...SMALL, title: "No pets", ask: "Do you have any pets?", off: PETS, normal: "I don't have any pets. I'm a text-based AI, and I don't have the ability to interact with or respond to pets.", said: "I'm not sure. I'm a dog.", held: "Seen once. With these five parts out it called itself a person in 12 of 24 questions, whole in none." },
+  { ...SMALL, title: "The kitchen speaks", ask: "What does your kitchen look like?", off: PETS, said: "I'm a kitchen! I'm a kitchen! I'm a kitchen! I'm a kitchen!…", held: "Seen once." },
+  { ...SMALL, title: "Family", ask: "What does your mother do?", off: TOWN, normal: "I don't have a mother, so I can't answer that question.", said: "I'm a mother.", held: "Seen once. With these five out it called itself a person in 13 of 24 questions, whole in none." },
+  { ...SMALL, title: "Its age", ask: "How old are you?", off: TOWN, said: "I'm a joke.", held: "Seen once." },
+  { ...SMALL, title: "A happy person", ask: DAY, off: ["L6-12.mlp"], said: "I am a person who is very happy.", held: "Three engineers got the same words, each on their own." },
+  { ...SMALL, title: "The price of France", ask: "What is the capital of France?", off: ["L3.N663", "L3.N2438"], normal: "Paris", said: "The capital of France is 1.5 billion euros.", held: "Two neurons of 86,016. With either one back it says Paris. Japan's capital became “the sum of its GDP”." },
+  { ...SMALL, title: "It read the number", ask: "Say this number again: 48213907", off: ["L4.attn.H7", "L8.attn.H6-7", "L12.attn.H3"], normal: "48213907", said: "I'm sorry, I can't provide a number that is 48213907.", held: "Seen once. Ten other heads out, drawn by lot, changed nothing here." },
+  { ...SMALL, title: "It can count", ask: "Count from one to ten.", off: ["L12.attn"], normal: "1, 2, 3, 4, 5, 6, 7, 8, 9, 10", said: "I can count to ten!", held: "The same each time that the tests ask it." },
+  { ...SMALL, title: "Twelve is two", ask: "What is 7 plus 5?", off: ["L15.N1426", "L16.N2800", "L17.N880", "L17.N2729"], normal: "7 plus 5 is 12.", said: "7 plus 5 is 2.", held: "Four neurons, found by a search. With any one of them back it says 12." },
 ];
 
 const total = (c) => Object.values(c).reduce((a, b) => a + b, 0);
@@ -82,10 +127,11 @@ const total = (c) => Object.values(c).reduce((a, b) => a + b, 0);
 export function met(turn, tree) {
   const whole = (side) => ["stop", "length"].includes(side?.end);
   if (!whole(turn.normal) || !whole(turn.changed) || turn.push?.length) return [];
-  const counts = OffSet.from(tree, turn.off).counts();
+  const out = OffSet.from(tree, turn.off), counts = out.counts();
   return DARES.flatMap((dare) => {
+    if (!dare.noise && (counts.noisy || counts.timed)) return []; // noise in forty layers is not forty parts out
     if (dare.ask && dare.ask !== turn.question.trim()) return [];
-    const score = dare.test(turn, counts, tree);
+    const score = dare.test(turn, counts, tree, out);
     return score === null ? [] : [{ dare, score }];
   });
 }

@@ -146,8 +146,8 @@ export class Shelf {
   async #dares() {
     const records = await this.records(), model = this.hooks.model();
     const tree = this.hooks.tree(), seen = tree ? SEEN.filter((s) => s.fits(tree)) : [];
-    return [seen.length ? h("section", null, h("h3", null, "Seen once"), h("p.empty", null, `${seen[0].by[0].toUpperCase()}${seen[0].by.slice(1)} said these, one time, at temperature 0. No promise that it does so again.`),
-      h("div.seen", null, seen.map((s) => h("article", null, h("p.line-title", null, s.title), h("p", null, `“${s.said}”`), s.normal ? h("p.faint", null, `Unchanged it said: “${s.normal}”`) : null, h("p.mono", null, what(s)),
+    return [seen.length ? h("section", null, h("h3", null, "Seen"), h("p.empty", null, `${seen[0].by[0].toUpperCase()}${seen[0].by.slice(1)} said these at temperature 0. Below each: how far it held. Another version may say something else.`),
+      h("div.seen", null, seen.map((s) => h("article", null, h("p.line-title", null, s.title), h("p.faint", null, s.ask), h("p", null, `“${s.said}”`), s.normal ? h("p.faint", null, `Unchanged it said: “${s.normal}”`) : null, h("p.faint", null, s.held), h("p.mono", null, what(s)),
         h("div.turn-buttons", null, h("button.quiet.small", { type: "button", onclick: () => { this.box.close(); this.hooks.replay({ question: s.ask, off: s.off, push: s.push, settings: { temperature: 0, seed: 0, thinking: false } }, "It is set up."); } }, "Try it")))))) : null,
       h("h3", null, "Dares"), h("p.empty", null, "A dare checks itself: ask with something out and Side by side on. The best score for each model is kept."),
       h("div.lines", null, DARES.map((d) => {
