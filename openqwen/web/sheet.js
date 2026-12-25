@@ -110,23 +110,31 @@ export class Sheet {
       const bends = (kind) => (this.off.bends.size ? (k) => this.off.bentAt({ kind, layers: [n, n], a: [k, k] }) : () => null);
       r.el.classList.toggle("out", layerOut);
       r.el.classList.toggle("pushed", this.pushed.has(n));
+      const drunk = this.#shake(n);
       const attnOut = layerOut || mine.flags.has("attn"), mlpOut = layerOut || mine.flags.has("mlp");
-      bars(r.heads.firstChild, headsWide, high, r.l.heads, (k) => (attnOut || mine.heads.has(k) ? 1 : 0), ink.attn, ink, r.l.attention === "full" ? 1 : 0.55, bends("head"));
+      bars(r.heads.firstChild, headsWide, high, r.l.heads, (k) => (attnOut || mine.heads.has(k) ? 1 : 0), ink.attn, ink, r.l.attention === "full" ? 1 : 0.55, bends("head"), drunk);
       if (r.l.mlp === "experts") {
-        bars(r.inner.firstChild, innerWide, high, r.l.experts, (k) => (mlpOut || mine.experts.has(k) ? 1 : this.off.partOfExpert(n, k)), ink.mlp, ink, 1, bends("expert"));
+        bars(r.inner.firstChild, innerWide, high, r.l.experts, (k) => (mlpOut || mine.experts.has(k) ? 1 : this.off.partOfExpert(n, k)), ink.mlp, ink, 1, bends("expert"), drunk);
       } else {
         const size = 16, count = Math.ceil(r.l.neurons / size);
-        bars(r.inner.firstChild, innerWide, high, count, (k) => (mlpOut ? 1 : mine.neurons.overlap(k * size, k * size + size - 1) / size), ink.mlp, ink, 1);
+        bars(r.inner.firstChild, innerWide, high, count, (k) => (mlpOut ? 1 : mine.neurons.overlap(k * size, k * size + size - 1) / size), ink.mlp, ink, 1, undefined, drunk);
       }
     });
     this.bench?.draw(this.off);
   }
 
+  /** How much the bars of a layer tremble: the noise on it, as [size, draw]. */
+  #shake(n) {
+    const noisy = [...this.off.bends.values()].filter((b) => b.noise !== undefined && b.kind === "layer" && b.layers[0] <= n && n <= b.layers[1]);
+    return noisy.length ? [Math.min(0.85, noisy.reduce((sum, b) => sum + b.noise, 0) * 1.6), noisy[0].seed * 97 + n] : null;
+  }
+
   #state(peg) {
-    const part = parse(peg.dataset.a), out = this.off.has(part), within = !out && this.off.within(part);
+    const part = parse(peg.dataset.a), out = this.off.has(part), within = !out && this.off.within(part), bend = this.off.bentAt(part);
     peg.classList.toggle("is-out", out);
     peg.classList.toggle("is-within", Boolean(within));
-    peg.classList.toggle("is-bent", !out && !within && Boolean(this.off.bentAt(part)));
+    peg.classList.toggle("is-bent", !out && !within && Boolean(bend));
+    peg.classList.toggle("is-timed", !out && !within && Boolean(bend) && bend.split(", ").every((b) => b.includes("@")));
     peg.setAttribute("aria-pressed", String(out));
   }
 
@@ -228,12 +236,13 @@ export class Sheet {
     margin.classList.toggle("mark", Boolean(row.mark));
     margin.classList.toggle("faint-row", Boolean(row.faint));
     margin.title = row.title ?? "";
+    if (row.bar !== undefined) { const bar = h("i.margin-bar"); bar.style.width = `${Math.round(Math.max(0, Math.min(1, row.bar)) * 100)}%`; margin.append(h("span.margin-bars", null, bar)); }
     margin.append(h("span.said", null, row.text), row.note ? h("span.note", null, row.note) : "");
   }
 }
 
 /** A row of small bars: full height when the part is there, a mark in the off colour where it is out. */
-function bars(canvas, width, height, count, out, ink, inks, tall, bend = () => null) {
+function bars(canvas, width, height, count, out, ink, inks, tall, bend = () => null, drunk = null) {
   if (!width) return;
   const pen = sharp(canvas, width, height);
   // two lines of bars when one line would make them too thin to see
@@ -242,7 +251,8 @@ function bars(canvas, width, height, count, out, ink, inks, tall, bend = () => n
   const gap = step >= 3 ? 1 : step >= 2 ? 0.6 : 0.35;
   for (let k = 0; k < count; k++) {
     const x = (k % each) * step, y = Math.floor(k / each) * high, share = out(k);
-    const inner = high - (lines > 1 ? 1 : 0), h1 = inner * tall, top = y + (inner - h1);
+    const luck = drunk ? Math.abs(Math.sin((k + 1) * 12.9898 + drunk[1] * 78.233) * 43758.5453) % 1 : 0;
+    const inner = high - (lines > 1 ? 1 : 0), h1 = inner * tall * (drunk ? 1 - drunk[0] * luck : 1), top = y + (inner - h1);
     if (share >= 1) {
       pen.fillStyle = inks.gone;
       pen.fillRect(x, y, step - gap, inner);

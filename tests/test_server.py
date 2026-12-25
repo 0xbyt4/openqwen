@@ -1,10 +1,14 @@
 import http.client
 import json
+import multiprocessing
 import os
+import subprocess
+import sys
 import tempfile
 import threading
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest import mock
 
@@ -33,8 +37,8 @@ class Client:
         link.close()
         return reply.status, data
 
-    def events(self, body):
-        link, reply = self.open("POST", "/api/run", body)
+    def events(self, body, path="/api/run"):
+        link, reply = self.open("POST", path, body)
         with reply:
             text = reply.read().decode()
         link.close()
@@ -61,6 +65,58 @@ class WithServer(unittest.TestCase):
         status, _ = self.web.call("POST", "/api/load", {"folder": folder})
         self.assertEqual(status, 200)
         self.assertTrue(wait_until_ready(self.app, 20))
+
+
+class Levers(WithServer):
+    """Times, noise, and states of one run in another."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.load()
+
+    def refused(self, path, body) -> str:
+        status, reply = self.web.call("POST", path, body)
+        self.assertEqual(status, 400, reply)
+        return reply["error"]
+
+    def test_a_push_keeps_its_time(self) -> None:
+        push = {"layer": 9, "from": "a", "to": "b", "strength": 30, "when": "4-6"}
+        body = {"messages": ASK, "off": [], "settings": {"push": [push]}, "compare": True}
+        found = [e for e in self.web.events(body) if e["event"] == "token"]
+        said = {side: [e["text"] for e in found if e["side"] == side] for side in ("normal", "changed")}
+        same = [a == b for a, b in zip(said["normal"], said["changed"], strict=True)]
+        self.assertTrue(all(same[:3] + same[6:]))
+        self.assertEqual([e["when"] for e in found if e["side"] == "changed"][:4], ["@1", "@2", "@3", "@4"])
+        self.assertIn("time", self.refused("/api/run", {**body, "settings": {"push": [{**push, "when": 4}]}}))
+
+    def test_how_much_noise_each_layer_takes(self) -> None:
+        found = self.web.events({"tokens": [1, 2, 3], "start": 2}, "/api/sober")
+        self.assertEqual([e["n"] for e in found if e["event"] == "limit"], list(range(1, 41)))
+        self.assertEqual(found[-1]["event"], "end")
+        self.refused("/api/sober", {"tokens": [1, 2], "start": 2})
+        self.refused("/api/sober", {"tokens": [1, 2, 3], "start": 1, "part": ".E3"})
+
+    def test_the_damage_is_found_and_healed(self) -> None:
+        body = {"messages": ASK, "off": ["L10-14"]}
+        found = self.web.events(body, "/api/damage")
+        self.assertEqual((found[0]["event"], found[-1]["event"], found[-1]["whole_from"]), ("start", "end", 14))
+        self.assertEqual(sum(e["event"] == "place" for e in found), 5 * 40)
+        healed = self.web.events({**body, "layer": 14, "way": "all"}, "/api/heal")
+        self.assertIn("Paris", "".join(e.get("text", "") for e in healed))
+        self.assertEqual(self.web.events({"messages": ASK, "off": []}, "/api/damage")[0]["event"], "error")
+        for wrong in ({}, {"layer": "3"}, {"layer": 3, "way": "x"}):
+            self.refused("/api/heal", {**body, **wrong})
+
+    def test_a_thought_is_transplanted(self) -> None:
+        body = {"giver": "Count from 1 to 20.", "taker": "What is the capital of France?"}
+        found = self.web.events(body, "/api/transplant")
+        self.assertEqual([e["layer"] for e in found if e["event"] == "place"], list(range(1, 41)))
+        self.assertEqual({e["says"] for e in found if e["event"] == "place"}, {"taker", "other", "giver"})
+        one = self.web.events({**body, "layers": [20], "words": 5, "take": {"from": "Count", "to": "capital"}}, "/api/transplant")
+        self.assertEqual((len(one), one[0]["follow"]), (3, False))
+        for wrong in ({"giver": ""}, {"take": "half"}, {"take": {"from": "a"}}, {"layers": []}, {"layers": ["3"]}, {"follow": 1}):
+            with self.subTest(wrong):
+                self.refused("/api/transplant", {**body, **wrong})
 
 
 class Guard(WithServer):
@@ -103,6 +159,19 @@ class Work(WithServer):
         self.assertEqual(self.web.call("POST", "/api/unload", {})[1]["state"], "empty")
         self.assertFalse(process.is_alive())
 
+    def test_a_look_back_and_its_mistakes(self) -> None:
+        self.load()
+        ids = [e["id"] for e in self.web.events({"messages": ASK}) if e["event"] == "token"]
+        ask = {"tokens": ids, "position": 5, "start": 2}
+        for layer, head in ((None, None), (4, None), (4, 3)):
+            status, seen = self.web.call("POST", "/api/gaze", {**ask, "layer": layer, "head": head, "texts": True})
+            self.assertEqual((status, len(seen["looked"]), len(seen["texts"])), (200, 5, len(ids)))
+            self.assertEqual(self.web.call("POST", "/api/mattered", {**ask, "layer": layer, "head": head, "places": [1]})[1]["rows"][0]["place"], 1)
+        self.assertTrue(self.web.call("POST", "/api/habits", {})[1]["heads"])
+        for wrong in ({"position": 0}, {"layer": "4"}, {"head": -1}, {"off": "L4"}, {"push": [1]}):
+            self.assertEqual(self.web.call("POST", "/api/gaze", {**ask, **wrong})[0], 400, wrong)
+        self.assertEqual(self.web.call("POST", "/api/mattered", {**ask, "places": []})[0], 400)
+
     def test_compare_names_the_first_word_that_differs(self) -> None:
         self.load()
         events = self.web.events({"messages": ASK, "off": ["L1-12.attn"], "compare": True})
@@ -130,12 +199,15 @@ class Work(WithServer):
         push = [{"layer": 12, "from": "I am calm.", "to": "I am furious!", "strength": 2}]
         events = self.web.events({"messages": ASK, "settings": {"push": push}, "compare": True})
         said = {
-            s: "".join(e["text"] for e in events if e["event"] == "token" and e["side"] == s) for s in ("normal", "changed")
+            s: "".join(e["text"] for e in events if e["event"] == "token" and e["side"] == s)
+            for s in ("normal", "changed")
         }
         self.assertIn("Paris", said["normal"])
         self.assertNotEqual(said["normal"], said["changed"])
         for wrong in ({"layer": 1}, {"layer": "1", "from": "a", "to": "b"}, "x"):
-            self.assertEqual(self.web.call("POST", "/api/run", {"messages": ASK, "settings": {"push": [wrong]}})[0], 400)
+            self.assertEqual(
+                self.web.call("POST", "/api/run", {"messages": ASK, "settings": {"push": [wrong]}})[0], 400
+            )
 
     def test_a_question_waits_for_a_look_at_a_neuron(self) -> None:
         self.load()
@@ -185,6 +257,87 @@ class Work(WithServer):
         self.assertEqual(state["state"], "empty")
         self.assertIn("ended", state["message"])
 
+    def test_a_process_that_dies_while_idle_is_noticed(self) -> None:
+        for ask in (lambda: self.web.call("POST", "/api/run", {"messages": ASK})[1]["error"], lambda: self.web.call("GET", "/api/state")[1]["message"]):  # fmt: skip
+            self.load()
+            self.app.model.process.kill()
+            self.app.model.process.join()
+            self.assertIn("ended", ask())
+            self.assertEqual(self.app.model.state, "empty")
+        self.load()
+        with mock.patch.object(self.app.model, "notice"):  # it dies between the look at it and the question
+            self.app.model.process.kill()
+            self.app.model.process.join()
+            self.assertEqual(self.web.call("POST", "/api/run", {"messages": ASK})[0], 409)
+        self.load()
+
+    def test_two_pages_that_load_at_once_start_one_process(self) -> None:
+        before = set(multiprocessing.active_children())
+        with ThreadPoolExecutor(6) as pages:
+            folders = ["/stand-in/experts", "/stand-in/dense"] * 3
+            replies = list(pages.map(lambda f: self.web.call("POST", "/api/load", {"folder": f})[0], folders))
+            self.assertLessEqual(len(set(multiprocessing.active_children()) - before), 1)
+        self.assertIn(200, replies)
+        self.assertTrue(wait_until_ready(self.app, 20))
+        self.assertEqual(set(multiprocessing.active_children()) - before, {self.app.model.process})
+
+    def test_a_process_that_does_not_end_is_not_forgotten(self) -> None:
+        self.load()
+        real, stuck = self.app.model.process, mock.Mock()
+        stuck.is_alive.return_value = True
+        self.app.model.process = stuck
+        self.assertEqual(self.web.call("POST", "/api/load", {"folder": "/stand-in/dense"})[0], 409)
+        self.assertIs(self.app.model.process, stuck)
+        self.app.model.process = real
+
+    def test_the_model_goes_when_the_server_is_killed(self) -> None:
+        for wait in ("0", "60"):  # with a model that is there, and in the middle of a load
+            with self.subTest(wait):
+                code = (
+                    "import sys, time\nfrom pathlib import Path\nfrom openqwen.server import App\n"
+                    "if __name__ == '__main__':\n app = App([], Path(sys.argv[1]), stand_in=True)\n"
+                    " app.load('/stand-in/dense')\n print(app.model.process.pid, flush=True)\n time.sleep(60)\n"
+                )
+                file = self.root / "serve.py"
+                file.write_text(code)
+                env = {**os.environ, "PYTHONPATH": os.getcwd(), "OPENQWEN_STAND_IN_LOAD": wait}
+                server = subprocess.Popen([sys.executable, str(file), str(self.root)], stdout=subprocess.PIPE, env=env)
+                pid = int(server.stdout.readline())
+                time.sleep(1.5)
+                os.kill(pid, 0)  # it is there
+                server.kill()
+                server.wait()
+                server.stdout.close()
+                end = time.monotonic() + 10
+                with self.assertRaises(ProcessLookupError):
+                    while time.monotonic() < end:
+                        os.kill(pid, 0)
+                        time.sleep(0.05)
+
+    def test_a_page_that_shows_another_model_is_told(self) -> None:
+        self.load()
+        for path, body in (("run", {"messages": ASK}), ("look", {"tokens": [1, 2], "position": 1}), ("find", {"kind": "text", "text": "a"})):  # fmt: skip
+            status, answer = self.web.call("POST", f"/api/{path}", {**body, "folder": "/stand-in/dense"})
+            self.assertEqual((status, "another page" in answer["error"]), (409, True))
+        self.assertIn("Paris", str(self.web.events({"messages": ASK, "folder": "/stand-in/experts"})))
+
+    def test_a_question_waits_for_an_answer_that_nobody_hears(self) -> None:
+        """The page was loaded again in the middle of an answer, and the next question comes at once."""
+        self.load()
+        asked = self.app.model.ask({"op": "run", "messages": ASK, "off": ["L1-40"], "settings": {"max_tokens": 8000}, "compare": False})  # fmt: skip
+        next(asked)
+        asked.close()
+        self.assertIn("Paris", str(self.web.events({"messages": ASK})))
+
+    def test_a_question_does_not_wait_for_the_map_of_the_experts(self) -> None:
+        """That takes minutes: the person must hear at once that the model is at work."""
+        self.load()
+        for job in ("run", "hunt", "map", "weigh"):
+            with self.subTest(job), mock.patch.multiple(self.app.model, state="running", job=job):
+                began = time.monotonic()
+                self.assertEqual(self.web.call("POST", "/api/run", {"messages": ASK})[0], 409)
+                self.assertLess(time.monotonic() - began, 5)
+
     def test_look_find_and_neuron(self) -> None:
         self.load()
         rows = self.web.call("POST", "/api/look", {"tokens": [1, 2, 3], "position": 2, "off": []})[1]["layers"]
@@ -196,12 +349,47 @@ class Work(WithServer):
             self.assertEqual(self.web.call("GET", f"/api/neuron/{found[0]['address']}")[0], 200)
         self.assertEqual(self.web.call("GET", "/api/neuron/L99.N1")[0], 400)
 
+    def test_a_hunt_streams_its_steps_and_ends(self) -> None:
+        self.load()
+        body = {"messages": [{"role": "user", "content": "The capital of France?"}], "word": "Paris", "off": []}
+        events = self.web.events(body, "/api/hunt")
+        self.assertEqual(events[0]["step"], "start")
+        self.assertEqual((events[-1]["event"], events[-1]["reason"]), ("hunted", "found"))
+        self.assertIn("stand-in", events[-1]["note"])
+        self.assertIn("does not say Rome", self.web.events({**body, "word": "Rome"}, "/api/hunt")[-1]["text"])
+        for wrong in ({"word": ""}, {"messages": []}, {"off": "L1"}, {"settings": {"keep": "x"}}, {"settings": {"to": 5}}):
+            self.assertEqual(self.web.call("POST", "/api/hunt", {**body, **wrong})[0], 400, wrong)
+    def test_the_map_of_the_experts_is_made_once_and_read_while_the_model_works(self) -> None:
+        self.load()
+        self.assertEqual(self.web.call("GET", "/api/experts"), (200, {"made": False, "read": 0, "of": 90}))
+        self.assertEqual(self.web.call("GET", "/api/experts/L3.E7")[0], 404)
+        for path, body, last in (("map", {}, "end"), ("weigh", {"group": "code"}, "weighed")):
+            told = self.web.events(body, f"/api/experts/{path}")
+            self.assertIn(last, [e["event"] for e in told], told[-1])
+        status, seen = self.web.call("GET", "/api/experts")
+        self.assertEqual((status, seen["made"], len(seen["calls"])), (200, True, 10240))
+        code = seen["groups"][0]
+        self.assertEqual(code["weighed"]["members"], len(code["members"]))
+        layer, expert = divmod(code["members"][0], 256)
+        status, face = self.web.call("GET", f"/api/experts/L{layer + 1}.E{expert}")
+        self.assertIn("code", [g["key"] for g in face["groups"]])
+        self.assertIn("error", [e["event"] for e in self.web.events({"group": "cats"}, "/api/experts/weigh")])
+
+    def test_the_called_experts_come_only_when_asked_for(self) -> None:
+        self.load()
+        for calls in (False, True):
+            events = self.web.events({"messages": ASK, "settings": {"calls": calls}, "off": []})
+            told = [len(e.get("calls", [])) for e in events if e["event"] == "token"]
+            self.assertEqual(set(told), {320 if calls else 0})
+
     def test_what_is_kept_comes_back(self) -> None:
         name = "../a <b>name</b>/ü"
         path = "/api/oddities/" + "".join(f"%{b:02x}" for b in name.encode())
         self.assertEqual(self.web.call("PUT", path, {"off": ["L1"]})[0], 200)
         items = self.web.call("GET", "/api/oddities")[1]["items"]
         self.assertEqual([(i["name"], i["value"]) for i in items], [(name, {"off": ["L1"]})])
+        self.assertEqual(self.web.call("PUT", "/api/chats/half", {"text": "\ud83d"})[0], 200)
+        self.assertEqual(self.web.call("DELETE", "/api/chats/half")[0], 200)
         self.assertEqual({p.parent for p in self.root.rglob("*.json")}, {self.root / "data" / "oddities"})
         self.assertEqual(self.web.call("DELETE", path)[0], 200)
         self.assertEqual(self.web.call("GET", path)[0], 404)
@@ -215,7 +403,9 @@ class Folders(WithServer):
         (folder / "config.json").write_text('{"model_type": "qwen3_5"}')
         table = {"model.a": {"dtype": "U8", "shape": [size], "data_offsets": [0, size]}, "vision_tower.b": {"dtype": "U8", "shape": [9], "data_offsets": [size, size + 9]}}  # fmt: skip
         head = json.dumps(table).encode()
-        (folder / "model.safetensors").write_bytes(len(head).to_bytes(8, "little") + head)
+        with (folder / "model.safetensors").open("wb") as file:
+            file.write(len(head).to_bytes(8, "little") + head)
+            file.truncate(8 + len(head) + size + 9)  # a file with a hole: it takes no room on the disk
 
     def test_only_folders_under_a_root_can_be_loaded(self) -> None:
         self.make(self.root / "models" / "inside")
@@ -232,6 +422,7 @@ class Folders(WithServer):
         with (
             mock.patch.object(memory, "available", return_value=int(8e9)),
             mock.patch.object(memory, "biggest", return_value=[("otherprogram", int(28e9))]),
+            mock.patch.object(memory, "total", return_value=int(48e9)),
         ):
             row = self.web.call("GET", "/api/models")[1]["models"][0]
             status, answer = self.web.call("POST", "/api/load", {"folder": row["folder"]})
@@ -241,6 +432,54 @@ class Folders(WithServer):
             self.assertIn("8.0 GB can be had", text)
             self.assertIn("otherprogram holds the most: 28 GB", text)
         self.assertIsNone(self.app.model.process)
+
+    def test_a_model_larger_than_the_mac_does_not_ask_to_close_programs(self) -> None:
+        with mock.patch.object(memory, "total", return_value=int(16e9)):
+            text = memory.refusal(int(24e9), int(8e9), [("otherprogram", int(5e9))])
+        self.assertIn("this Mac has 16 GB", text)
+        self.assertNotIn("otherprogram", text)
+
+    def test_a_folder_with_a_gguf_file_says_why_it_cannot_be_opened(self) -> None:
+        folder = self.root / "models" / "other-form"
+        folder.mkdir(parents=True)
+        (folder / "model.gguf").write_bytes(b"GGUF")
+        row = self.web.call("GET", "/api/models")[1]["models"][0]
+        self.assertEqual((row["name"], row["opens"]), ("other-form", False))
+        self.assertIn("GGUF", row["problem"])
+
+    def test_the_loaded_model_makes_room_and_stays_when_the_next_one_does_not_fit(self) -> None:
+        for name, size in (("now", 20), ("next", 24), ("huge", 60)):
+            self.make(self.root / "models" / name, size=size * 10**9)
+        self.app.model.folder = next(f for f in self.app.folders() if f.name == "now")
+        self.app.model.state = "ready"
+        plenty = mock.patch.object(memory, "total", return_value=int(96e9))
+        with plenty, mock.patch.object(memory, "available", return_value=int(8e9)):
+            rows = {r["name"]: r for r in self.web.call("GET", "/api/models")[1]["models"]}
+            self.assertIsNone(rows["next"]["problem"])
+            self.assertIn("28 GB can be had", rows["huge"]["problem"])
+            self.assertEqual(self.web.call("POST", "/api/load", {"folder": rows["huge"]["folder"]})[0], 409)
+        self.assertEqual(self.app.model.folder.name, "now")
+
+    def test_one_load_at_a_time_on_this_machine_and_the_memory_is_counted_then(self) -> None:
+        self.make(self.root / "models" / "big", size=10**10)
+        folder, order = self.root / "models" / "big", []
+        free = [int(20e9)]
+
+        def load(name: str) -> None:
+            try:
+                with memory.turn(folder):
+                    order.append(f"{name} begins")
+                    time.sleep(0.3)
+                    free[0] -= int(12e9)
+                    order.append(f"{name} ends")
+            except MemoryError as error:
+                order.append(str(error))
+
+        with mock.patch.object(memory, "available", side_effect=lambda: free[0]), ThreadPoolExecutor(2) as two:
+            list(two.map(load, ("a", "b")))
+        first = order[0][0]
+        self.assertEqual(order[:2], [f"{first} begins", f"{first} ends"])
+        self.assertIn("8.0 GB can be had", order[2])
 
     def test_a_type_that_the_core_does_not_know_is_refused(self) -> None:
         self.make(self.root / "models" / "other")

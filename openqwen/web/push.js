@@ -1,6 +1,8 @@
 // A push: the difference between two texts, added to every word at one layer. The model reads both; nothing is learned.
 
 import { $, fill, h } from "./dom.js";
+import { moment } from "./moment.js";
+import { timeText } from "./time.js";
 
 const PLAIN = "The weather is nice today.";
 const MOODS = [
@@ -31,18 +33,18 @@ export class PushBox {
     const from = text("Away from this text"), to = text("Towards this text");
     const layer = h("input", { type: "number", min: 1, max: count, value: Math.round(count / 2), "aria-label": "At layer" });
     const strength = h("input", { type: "number", min: -20, max: 20, step: 0.5, value: 1.5, "aria-label": "Strength" });
+    let when = null;
     const put = (mood) => { from.value = mood.from; to.value = mood.to; };
     put(MOODS[0]);
     fill(this.box,
       h("form", { onsubmit: (e) => {
         e.preventDefault();
-        this.hooks.add({ layer: Number(layer.value), from: from.value.trim(), to: to.value.trim(), strength: Number(strength.value) });
+        this.hooks.add({ layer: Number(layer.value), from: from.value.trim(), to: to.value.trim(), strength: Number(strength.value), ...(when ? { when: timeText(when) } : {}) });
       } },
         h("div.find-kinds", null, h("span", null, "Push it towards"), MOODS.map((m) => h("button.tab.small", { type: "button", onclick: () => put(m) }, m.name)),
           h("span.gap"), h("button.quiet.small", { type: "button", onclick: () => this.close() }, "Close")),
         h("div.find-row", null, h("span.faint", null, "from"), from, h("span.faint", null, "to"), to),
-        h("div.find-row.push-row", null, h("label", null, "at layer ", layer), h("label", null, "strength ", strength), h("button", { type: "submit" }, "Push"))),
-      h("p.faint", null, "The model reads both texts. The difference between the two states after this layer is added to every word."));
+        h("div.find-row.push-row", null, h("label", null, "at layer ", layer), h("label", null, "strength ", strength), moment(null, (w) => (when = w)), h("button", { type: "submit", title: "The model reads both texts. The difference between the two states after this layer is added to every word." }, "Push"))));
     from.focus();
   }
 }

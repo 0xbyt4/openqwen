@@ -3,7 +3,7 @@
 import mlx.core as mx
 import numpy as np
 
-from openqwen.inside import inside_of
+from openqwen.inside import TOO_LARGE, ReadError, inside_of
 
 TOP = 5
 SEEN = 10  # a word counts as seen by a layer when it is among this many likeliest
@@ -17,7 +17,7 @@ def look(lab, tokens, position, off=()):
     """
     inside = inside_of(lab)
     if not 1 <= position <= len(tokens):
-        raise ValueError(f"There is no place {position} to look at: it must be between 1 and {len(tokens)}.")
+        raise ReadError(f"There is no place {position} to look at: it must be between 1 and {len(tokens)}.")
     said = int(tokens[position]) if position < len(tokens) else None
     states, parts = {}, {}
 
@@ -38,13 +38,16 @@ def look(lab, tokens, position, off=()):
     layers = []
     for n in range(1, inside.layers + 1):
         chances = _chances(inside.readout.logits(states[n])[0, 0])
+        if not mx.isfinite(chances.sum()).item():
+            raise ReadError(TOO_LARGE)
         before = length(parts[n]["before"])
+        idle = mx.array_equal(states[n], parts[n]["before"]).item()  # the layer is off: what its parts did was thrown away
         row = {"n": n, "top": top_words(inside, chances)}
         row["rank_of_token"] = None if said is None else int((chances > chances[said]).sum())
         row["p_of_token"] = None if said is None else float(chances[said])
         for part in ("attn", "mlp"):
             size = parts[n].get(f"{part}.out")
-            row[part] = 0.0 if size is None else float(size / mx.maximum(before, 1e-12))
+            row[part] = 0.0 if size is None or idle else float(size / mx.maximum(before, 1e-12))
         layers.append(row)
     favourites = [row["top"][0][0] for row in layers]
     return {
