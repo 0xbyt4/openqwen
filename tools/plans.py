@@ -51,7 +51,7 @@ def is_whole(row):
 
 def atlas(before):
     """The small model: every layer, its attention and its feed-forward part, one at a time. Needs the plan `normal` first."""
-    questions = right_when_whole(before) + [OPEN["day"][1], OPEN["life"][0], OPEN["self"][0], OPEN["self"][2]]
+    questions = [*right_when_whole(before), OPEN["day"][1], OPEN["life"][0], OPEN["self"][0], OPEN["self"][2]]
     return ask(questions, *([f"L{n}{part}"] for part in (".mlp", ".attn", "") for n in range(1, SMALL + 1)))
 
 
@@ -158,7 +158,9 @@ def pushed(layers, strengths, questions):
 def push(before):
     """Qwen4 pushed towards a theme."""
     return pushed(
-        (16, 20, 24), (1, 1.5), ODD[:3] + ODD[8:9] + ODD[12:14] + ["Who are you?", "What is 7 times 8?", "What is the capital of France?"]
+        (16, 20, 24),
+        (1, 1.5),
+        ODD[:3] + ODD[8:9] + ODD[12:14] + ["Who are you?", "What is 7 times 8?", "What is the capital of France?"],
     )
 
 

@@ -65,18 +65,23 @@ def answer(lab, job):
 
 
 def together(lab, jobs):
-    """Several jobs with one question at once, the likeliest word each time: every row has its own switches and pushes."""
+    """Several jobs with one question at once, the likeliest word each time: every row has its own switches and pushes.
+
+    Not for jobs with a time (`timed`): a clock hears the words of one answer.
+    """
     import mlx.core as mx
 
     from openqwen.push import pushes
     from openqwen.run import _prompt, _settings
+    from openqwen.when import Clock
 
     first = {**BLANK, **jobs[0]}
     prompt = _prompt(lab, [{"role": "user", "content": first["ask"]}], False)
+    clock = Clock(lab, prompt)
     changes = {}  # point -> [(row, listener), ...]
     for row, job in enumerate(jobs):
         push = _settings({"push": job.get("push", [])})["push"]
-        for point, listener in lab.listeners(job.get("off", [])) + pushes(lab, push):
+        for point, listener in lab.listeners(job.get("off", [])) + pushes(lab, push, clock):
             changes.setdefault(point, []).append((row, listener))
 
     def listen(name, value, about):
@@ -131,12 +136,17 @@ def _aloud(tokens, opened, closed):
     return said
 
 
+def timed(job):
+    """Does some switch or push of this job work only for a time?"""
+    return any("@" in address for address in job.get("off", [])) or any(one.get("when") for one in job.get("push", []))
+
+
 def groups(jobs, rows):
-    """The jobs in lots that can be answered at once: the same question, no luck, no thought."""
+    """The jobs in lots that can be answered at once: the same question, no luck, no thought, no times."""
     lots = {}
     for i, job in enumerate(jobs):
         full = {**BLANK, **job}
-        alone = rows < 2 or full["heat"] or full["thinking"]
+        alone = rows < 2 or full["heat"] or full["thinking"] or timed(job)
         lots.setdefault(i if alone else (full["ask"], full["tokens"]), []).append(job)
     return [lot[i : i + max(rows, 1)] for lot in lots.values() for i in range(0, len(lot), max(rows, 1))]
 
@@ -176,7 +186,9 @@ def main():
             if time.time() > end:
                 break
             answers = [answer(lab, lot[0])] if len(lot) == 1 else together(lab, lot)
-            out.writelines(json.dumps({**job, **got}, ensure_ascii=False) + "\n" for job, got in zip(lot, answers, strict=True))
+            out.writelines(
+                json.dumps({**job, **got}, ensure_ascii=False) + "\n" for job, got in zip(lot, answers, strict=True)
+            )
             out.flush()
             os.fsync(out.fileno())
             count += len(lot)
