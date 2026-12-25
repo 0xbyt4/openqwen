@@ -86,12 +86,23 @@ The three other languages were hurt in 1 answer of 72, a German joke that the no
 |---|---|---|---|---|---|---|
 | French, 72 | 47% | **14%** | 52% | 52% | 46% | 39 to 45% |
 | Code, 772 | 79% | **43%** | 48% | 48% | 79% | 73% |
+| German, 56 | 44% | **11%** | 52% | 52% | 43 to 44% | 39 to 45% |
+| Russian, 72 | 47% | **6.6%** | 52% | 52% | 47 to 48% | 40 to 45% |
 | Chinese, 329 | 32% | **18%** | 53% | 53% | 31% | 27 to 30% |
+| Sums, 689 | 69% | **41%** | 49% | 48% | 69 to 70% | 68% |
+| Dialogue, 247 | 42% | **29%** | 53% | 53% | 42 to 43% | 39 to 42% |
+| After numbers, 547 | 70% | **59%** | 50% | 48% | 70 to 71% | 66 to 69% |
+| Verse, 131 | 37% | 32% | 53% | 54% | 37 to 38% | 34 to 37% |
+| Lists and tables, 325 | 60% | 55% | 51% | 51% | 59 to 60% | 57 to 58% |
+| English, 318 | 43% | 38% | 58% | 58% | 42 to 43% | 42 to 43% |
+| After commas and brackets, 658 | 53% | 47% | 51% | 47% | 53% | 52 to 53% |
+| First words of a sentence, 481 | 29% | 25% | 53% | 52% | 24 to 29% | 18 to 21% |
 | 510 experts that are hardly ever called | | | 52% | 52% | | |
 
   "Others" are as many experts drawn by lot, three draws each: once such as are called as often in all, once such as are called as often on
-  that very kind of text. Between 123 and 255 words of each kind were measured. So the group is missed much more than others that work there too, but not for every
-  word: between three and six tenths of the chance are left.
+  that very kind of text. Between 86 and 836 words of each kind were measured. So these groups are missed more than others that work there too, but not for every
+  word. The languages lose most: between one and six tenths of the chance are left. Verse, lists and English lose little. The last two rows are no groups at all: without the one everything
+  suffers alike, and without the other nothing more than without any others.
 
 It does not flee to the nearest language. German went to Italian, Russian to Persian.
 

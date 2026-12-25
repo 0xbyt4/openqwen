@@ -6,7 +6,9 @@ alone, with Qwen3.5 and Qwen4.
 
 This is an independent project. It is not made, endorsed or supported by the Qwen team or Alibaba.
 
-![The page: on the left a question with two answers, on the right all layers of the model, seven feed-forward parts pulled out](docs/page.png)
+![Qwen4 gets a little noise in every layer and says that it is exhausted, then "I'm fine" again and again. Then eleven parts are pulled out, and it finds the question for the capital of Italy a misunderstanding](docs/openqwen.gif)
+
+*Qwen4 on a Mac, at real speed. First a little noise in every layer, then eleven parts pulled out. The box at the end shows what else it might have said.*
 
 ## Start
 
