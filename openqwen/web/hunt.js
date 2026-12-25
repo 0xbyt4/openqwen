@@ -52,7 +52,11 @@ export class Hunts {
   /** The offer below an answer, for one of its words. */
   offer(turn, side, word, view) {
     this.away();
-    if (!word || turn.settings?.push?.length || (side === "changed" && turn.push?.length)) return;
+    if (!word) return;
+    if (side === "changed" && turn.push?.length) {
+      this.box = h("p.faint", null, "A push is at work in this answer. The hunt works only without one.");
+      return void view.el.append(this.box);
+    }
     const experts = this.hooks.tree().layers[0].mlp === "experts", kinds = ["neurons", "heads", ...(experts ? ["experts"] : [])];
     let what = "neurons";
     const to = h("input", { type: "text", maxLength: 100, placeholder: "another word", "aria-label": "The word that shall come instead" });
@@ -111,14 +115,14 @@ export class Hunts {
         h("div.hunt-two", null, h("p", null, h("b", null, "Before"), r.before.trim()), h("p.changed", null, h("b", null, "After"), r.after.trim() || "(nothing)")));
     }
     box.append(h("p", null, r.note));
-    const list = (rows) => h("dl.hunt-others", null, rows.map((o) => [h("dt", null, o.question), h("dd", null, o.before.trim(), o.same ? null : h("span.now", null, ` → ${o.after.trim() || "(nothing)"}`))]));
+    const list = (rows) => h("dl.hunt-others", null, rows.map((o) => [h("dt", null, o.question), h("dd", null, o.before.trim(), o.same ? null : h(o.kept ? "span.faint" : "span.now", null, ` → ${o.after.trim() || "(nothing)"}`))]));
     if (r.others) {
-      const moved = r.others.filter((o) => !o.same), same = r.others.length - moved.length;
-      box.append(h("p", null, h("b", null, `${same} of ${r.others.length} other answers stayed word for word.`), ` In plain text the likeliest next word changed at ${r.plain.flips} of ${r.plain.places} places.`));
-      if (moved.length) box.append(list(moved));
-      if (same) box.append(h("details.faint", null, h("summary", null, "What stayed"), list(r.others.filter((o) => o.same))));
+      const lost = r.others.filter((o) => !o.kept), rest = r.others.filter((o) => o.kept), same = rest.filter((o) => o.same).length;
+      box.append(h("p", null, h("b", null, `${rest.length} of ${r.others.length} other answers are still there`), `${same < rest.length ? `, ${same} of them word for word` : ""}. In plain text the likeliest next word changed at ${r.plain.flips} of ${r.plain.places} places.`));
+      if (lost.length) box.append(list(lost));
+      if (rest.length) box.append(h("details.faint", null, h("summary", null, "What stayed"), list(rest)));
     }
-    for (const a of r.also ?? []) box.append(h("p.faint", null, `Also found: ${a.set.length} ${a.set.length === 1 ? "part" : "parts"} that change ${a.broken.length} other ${a.broken.length === 1 ? "answer" : "answers"}, and it says “${a.after.trim().slice(0, 90)}” `, h("button.quiet.small", { type: "button", onclick: () => this.hooks.pull(turn, r.side, a.set) }, "Pull these out")));
+    for (const a of r.also ?? []) box.append(h("p.faint", null, `Also found: ${a.set.length} ${a.set.length === 1 ? "part" : "parts"} that lose ${a.broken.length} other ${a.broken.length === 1 ? "answer" : "answers"}, and it says “${a.after.trim().slice(0, 90)}” `, h("button.quiet.small", { type: "button", onclick: () => this.hooks.pull(turn, r.side, a.set) }, "Pull these out")));
     if (r.set) box.append(h("div.turn-buttons", null,
       h("button.small", { type: "button", onclick: () => this.hooks.pull(turn, r.side, r.set, true) }, "Pull them out and ask again"),
       h("button.quiet.small", { type: "button", onclick: () => this.hooks.pull(turn, r.side, r.set) }, "Only pull them out"),
