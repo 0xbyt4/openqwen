@@ -97,11 +97,11 @@ class Levers(WithServer):
         self.refused("/api/sober", {"tokens": [1, 2, 3], "start": 1, "part": ".E3"})
 
     def test_the_damage_is_found_and_healed(self) -> None:
-        body = {"messages": ASK, "off": ["L10-12"]}
+        body = {"messages": ASK, "off": ["L10-14"]}
         found = self.web.events(body, "/api/damage")
-        self.assertEqual((found[0]["event"], found[-1]["event"], found[-1]["whole_from"]), ("start", "end", 12))
+        self.assertEqual((found[0]["event"], found[-1]["event"], found[-1]["whole_from"]), ("start", "end", 14))
         self.assertEqual(sum(e["event"] == "place" for e in found), 5 * 40)
-        healed = self.web.events({**body, "layer": 12, "way": "all"}, "/api/heal")
+        healed = self.web.events({**body, "layer": 14, "way": "all"}, "/api/heal")
         self.assertIn("Paris", "".join(e.get("text", "") for e in healed))
         self.assertEqual(self.web.events({"messages": ASK, "off": []}, "/api/damage")[0]["event"], "error")
         for wrong in ({}, {"layer": "3"}, {"layer": 3, "way": "x"}):

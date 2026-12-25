@@ -12,6 +12,7 @@ import time
 import zlib
 from collections.abc import Callable, Iterator
 from functools import cache
+from itertools import islice
 
 import numpy as np
 
@@ -32,6 +33,8 @@ ANSWERS = {
     "count": "1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20.",
     "alphabet": "Z Y X W V U T S R Q P O N M L K J I H G F E D C B A",
     "7 times 8": "7 times 8 is 56.",
+    "poem about the sea": "The sea keeps turning in its bed, it cannot sleep, it hums instead.",
+    "boil an egg": "Put the egg into boiling water. Wait eight minutes. Cool it and peel it.",
     "days of the week": "Monday, Tuesday, Wednesday, Thursday, Friday, Saturday, Sunday.",
     "toaster": "Two slots glow at dawn.\nBread waits in the humming dark.\nUp it leaps, golden.",
     "who are you": "I am a small program that plays a language model. My answers were written in advance.",
@@ -297,10 +300,10 @@ class Lab:
             raise AddressError("Nothing is changed: no damage to find.")
         rows = [n for a in off for n in parse(a).layers] + [p["layer"] for p in push]
         first, last = min(rows, default=1), max(rows, default=1)
-        said = [["".join(t for t, *_ in self.words(messages, a, b))] for a, b in (([], ()), (off, push))]
+        said = ["".join(t for t, *_ in islice(self.words(messages, a, b), 16)) for a, b in (([], ()), (off, push))]
         ways = ["all", "question", "answer", "attn", "mlp"]
         faint = "This damage is small, and the rows jump about. (Invented: this is a stand-in.)" if gone < 0.06 else None
-        emit({"event": "start", "healthy": said[0][0], "broken": said[1][0], "moved": 0.5, "words": [], "asked": [], "question_ends": 0,
+        emit({"event": "start", "healthy": said[0], "broken": said[1], "moved": 0.5, "words": [], "asked": [], "question_ends": 0,
               "faint": faint, "layers": list(range(1, count + 1)), "ways": ways, "ids": []})  # fmt: skip
         for n in range(1, count + 1):
             for way in ways:
@@ -328,14 +331,14 @@ class Lab:
         count = len(self.tree["layers"])
         layers = layers or list(range(1, count + 1))
         self.check([f"L{n}" for n in layers])
-        a, b = ([t for t, *_ in self.words([{"role": "user", "content": q}], off)][:words] for q in (giver, taker))
+        a, b = ([t for t, *_ in islice(self.words([{"role": "user", "content": q}], off), words)] for q in (giver, taker))
         follow = not isinstance(take, dict) if follow is None else follow
         emit({"event": "start", "giver": "".join(a), "taker": "".join(b), "between": 1.0, "follow": follow, "places": [], "layers": layers})
         for n in layers:
             if stop.is_set():
                 break
             time.sleep(PAUSE * 2)
-            says = "taker" if n < count * 0.45 else "giver" if n > count * 0.7 else "other"
+            says = "taker" if n < count * 0.45 or a == b else "giver" if n > count * 0.7 else "other"
             cut = min(len(a), 2 + n % 4)
             text = "".join({"taker": b, "giver": a, "other": a[:cut] + b[cut:]}[says])
             emit({"event": "place", "layer": n, "text": text, "says": says, "at": 0, "like_giver": n / count, "like_taker": 1 - n / count})
