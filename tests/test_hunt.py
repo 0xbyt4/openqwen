@@ -105,15 +105,17 @@ class HuntTest(unittest.TestCase):
             self.assertEqual(looking.put_back(list(range(count))), list(range(count)))
 
     def test_a_stop_during_the_proof_keeps_what_was_found(self):
-        word, stop, events = self.answer().split()[0], threading.Event(), []
+        from openqwen.hunt import Hunt
 
-        def hear(event):
-            events.append(event)
-            if event.get("step") == "proof":
-                stop.set()
+        word, stop, events, prove = self.answer().split()[0], threading.Event(), [], Hunt.prove
 
-        hunt(self.lab, ASK, word, [], {"keep": KEEP}, hear, stop)
-        self.assertIn("proof", [e.get("step") for e in events])
+        def stopped(it, find):  # a set of one part has nothing to put back, so the stop comes with the proof itself
+            stop.set()
+            return prove(it, find)
+
+        with mock.patch.object(Hunt, "prove", stopped):
+            hunt(self.lab, ASK, word, [], {"keep": KEEP}, events.append, stop)
+        self.assertTrue(stop.is_set())
         found = [e["set"] for e in events if e.get("step") == "found"]
         self.assertEqual(events[-1]["reason"], "stopped")
         self.assertIn(events[-1]["set"], found)
