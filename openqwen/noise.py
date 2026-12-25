@@ -89,7 +89,9 @@ class Things:
         places = self.clock.rows(name, value)
         before = value.astype(mx.float32)
         out = before
-        items = rows[0] if rows is not None else None
+        items = None
+        if rows is not None:  # the rows of a batch call experts of their own
+            items, places = rows.flatten(0, 1), np.tile(places, value.shape[0])
         if items is None and value.ndim == 4:
             items = mx.broadcast_to(mx.arange(value.shape[2]), value.shape[1:3])
         for (seed, alone), table in self.amounts.items():
@@ -99,7 +101,8 @@ class Things:
             if not alone and value.ndim == 4:
                 amount = amount[..., None]
             sizes = mx.abs(before) if alone else size(before)
-            out = out + amount * sizes * draw(seed, name, places, value.shape[-1], items)
+            drawn = draw(seed, name, places, value.shape[-1], items)
+            out = out + amount * sizes * (drawn.reshape(value.shape) if rows is not None else drawn)
         return out.astype(value.dtype)
 
 

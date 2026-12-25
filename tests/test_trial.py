@@ -1,10 +1,13 @@
 """A batch of sets against the same sets as switches, one at a time."""
 
 import unittest
+from types import SimpleNamespace
 
 import mlx.core as mx
 import numpy as np
 
+from openqwen.inside import Inside
+from openqwen.load import Lab
 from openqwen.slope import SHARED
 from openqwen.trial import Part, Place, Trial
 from tests import tiny
@@ -52,6 +55,23 @@ class Trials(unittest.TestCase):
                             margins.append(row[said] - np.delete(row, said).max())
                         self.assertAlmostEqual(look[1].margin, min(margins), delta=2e-3)
                         self.assertEqual(look[1].at, int(np.argmin(margins)))
+
+    def test_noise_is_the_same_in_a_batch(self):
+        """Every row of the batch calls experts of its own, and each gets the noise that it has in a run."""
+        lab = Lab("tiny", tiny.qwen4(), SimpleNamespace(convert_tokens_to_ids=lambda name: None), set())
+        lab.beginnings = []  # no word of these texts was said by the model
+        inside = Inside(lab.language_model, lab.points, lab.tokenizer, lab.listeners)
+        places = [Place.after(tiny.TOKENS[:14], (7, 90), False), Place.after(tiny.TOKENS[8:20], (7, 90), False)]
+        for off in (["L1.E0-5~0.8#3"], ["L2~0.5"], ["L3.attn.H1~1"], ["L4.E0-5.route~1"]):
+            looks = Trial(inside, places, tuple(off)).tryout(expert_sets())
+            plain = Trial(inside, places).tryout([[]])
+            for parts, look in zip(expert_sets(), looks):
+                for place, mine in zip(places, look):
+                    end = inside.forward(place.tokens, off=[*off, *(q.address for q in parts)], logits=True, fine=True)[-1]
+                    end = np.array(end.astype(mx.float32))
+                    with self.subTest(off=off, parts=[p.address for p in parts]):
+                        self.assertAlmostEqual(mine.margin, np.delete(end, [7, 90]).max() - max(end[7], end[90]), delta=2e-3)
+            self.assertNotAlmostEqual(looks[0][0].margin, plain[0][0].margin, places=2)
 
 
 if __name__ == "__main__":
