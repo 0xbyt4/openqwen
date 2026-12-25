@@ -363,16 +363,19 @@ def number(value: object, low: float, high: float, otherwise: float) -> float:
 
 
 def pushes(given: object) -> list[dict]:
-    """Differences between two texts that are added at a layer. The core checks the layer."""
+    """Differences between two texts that are added at a layer. The core checks the layer and the time."""
     good = isinstance(given, list) and len(given) <= 20 and all(isinstance(p, dict) for p in given)
     if not good or not all(type(p.get("layer")) is int for p in given):
         raise Refused("'push' must be a list of pushes with a layer and two texts.", 400)
+    if not all(p.get("when") is None or isinstance(p["when"], str) and len(p["when"]) < 40 for p in given):
+        raise Refused("The time of a push is a text such as think or 10-20.", 400)
     return [
         {
             "layer": p["layer"],
             "from": text_of(p, "from", 4000),
             "to": text_of(p, "to", 4000),
             "strength": float(number(p.get("strength"), -1000, 1000, 1)),
+            **({"when": p["when"]} if p.get("when") else {}),
         }
         for p in given
     ]
@@ -405,10 +408,9 @@ def hunt_job(body: dict) -> dict:
     return {"op": "hunt", "messages": turns_of(body), "word": word, "off": addresses(body), "settings": settings}
 
 
-def run_job(body: dict) -> dict:
-    turns = turns_of(body)
+def settings_of(body: dict) -> dict:
     given = body.get("settings") if isinstance(body.get("settings"), dict) else {}
-    settings = {
+    return {
         "max_tokens": int(number(given.get("max_tokens"), 1, 8192, 200)),
         "temperature": float(number(given.get("temperature"), 0, 2, 0)),
         "seed": int(number(given.get("seed"), 0, 2**31 - 1, 0)),
@@ -416,6 +418,10 @@ def run_job(body: dict) -> dict:
         "calls": given.get("calls") is True,
         "push": pushes(given.get("push", [])),
     }
+
+
+def run_job(body: dict) -> dict:
+    turns, settings = turns_of(body), settings_of(body)
     compare = body.get("compare") is True
     return {"op": "run", "messages": turns, "off": addresses(body), "settings": settings, "compare": compare}
 
@@ -446,6 +452,47 @@ def gaze_job(body: dict, op: str) -> dict:
             raise Refused("'places' must be a list of up to 100 places.", 400)
         about["places"] = places
     return {**job, "op": op, "about": about}
+
+
+def sober_job(body: dict) -> dict:
+    """How much noise each layer takes before it no longer says the answer that begins at `start`."""
+    job = look_job({**body, "position": body.get("start")})
+    part = body.get("part", "")
+    if part not in ("", ".attn", ".mlp"):
+        raise Refused("'part' must be .attn, .mlp or nothing.", 400)
+    return {"op": "sober", "tokens": job["tokens"], "start": job["position"], "part": part}
+
+
+def damage_job(body: dict) -> dict:
+    """Where the damage sits: healthy states given back at one layer after the other."""
+    return {"op": "damage", "messages": turns_of(body), "off": addresses(body), "settings": settings_of(body)}
+
+
+def heal_job(body: dict) -> dict:
+    """The answer of the changed model with healthy states at one layer. The core checks the layer."""
+    layer, way = body.get("layer"), body.get("way", "all")
+    if type(layer) is not int:
+        raise Refused("'layer' must be the number of a layer.", 400)
+    if way not in ("all", "question", "answer", "attn", "mlp"):
+        raise Refused("'way' must be all, question, answer, attn or mlp.", 400)
+    return {**damage_job(body), "op": "heal", "layer": layer, "way": way}
+
+
+def transplant_job(body: dict) -> dict:
+    """One question's state in the answer to another. The core checks the layers and looks for the words."""
+    about: dict = {"words": int(number(body.get("words"), 1, 200, 12)), "off": addresses(body)}
+    take, layers, follow = body.get("take", "end"), body.get("layers"), body.get("follow")
+    if isinstance(take, dict):
+        take = {"from": text_of(take, "from", 200), "to": text_of(take, "to", 200)}
+    elif take not in ("end", "all"):
+        raise Refused("'take' must be end, all, or a word of each question.", 400)
+    if layers is not None and (not isinstance(layers, list) or not 0 < len(layers) <= 200 or not all(type(n) is int for n in layers)):
+        raise Refused("'layers' must be a list of layer numbers.", 400)
+    if follow is not None and type(follow) is not bool:
+        raise Refused("'follow' must be true or false.", 400)
+    about |= {"take": take, "layers": layers, "follow": follow}
+    giver, taker = text_of(body, "giver", 4000), text_of(body, "taker", 4000)
+    return {"op": "transplant", "giver": giver, "taker": taker, "settings": settings_of(body), "about": about}
 
 
 def find_job(body: dict) -> dict:
@@ -618,6 +665,14 @@ class Handler(BaseHTTPRequestHandler):
                 self.stream(run_job(self.asked()))
             case ["api", "hunt"]:
                 self.stream(hunt_job(self.asked()))
+            case ["api", "sober"]:
+                self.stream(sober_job(self.asked()))
+            case ["api", "damage"]:
+                self.stream(damage_job(self.asked()))
+            case ["api", "heal"]:
+                self.stream(heal_job(self.asked()))
+            case ["api", "transplant"]:
+                self.stream(transplant_job(self.asked()))
             case ["api", "experts", "map"]:
                 self.asked()
                 self.stream({"op": "map", "folder": str(app.map_folder())})

@@ -1,6 +1,7 @@
 // The set of parts that are out. It keeps ranges, so that a million neurons cost no more than a few numbers.
 
-import { bent, format, parse, problem, room, where } from "./address.js";
+import { altered, bent, change, format, parse, problem, room, where } from "./address.js";
+import { timeText } from "./time.js";
 
 /** Sorted ranges of whole numbers that do not touch. */
 export class Ranges {
@@ -30,7 +31,11 @@ export class Ranges {
   key() { return (this.text ??= this.list.map((r) => r.join("-")).join(",")); }
 }
 
+const CLOSED = "closed to the router";
 const NUMBERED = { head: "heads", expert: "experts", neuron: "neurons", sharedNeuron: "sharedNeurons" };
+
+/** Two bends with one name cannot stand side by side: the newer one takes the place. So a part can be doubled, noisy and out for a time at once. */
+const nameOf = (p) => `${where(p)}${change(p)[0] ?? ""}${p.noise === undefined ? "" : `#${p.seed}`}${p.when ? `@${timeText(p.when)}` : ""}`;
 
 const empty = () => ({
   flags: new Set(), // layer, attn, mlp, ple, shared
@@ -44,7 +49,7 @@ export class OffSet {
     this.tree = tree;
     this.layers = tree.layers.map(empty);
     this.last = new Set();
-    this.bends = new Map(); // address without its ending -> the parsed address, for parts that stay but are changed
+    this.bends = new Map(); // nameOf -> the parsed address, for parts that stay but are changed, and for all that has a time
   }
 
   static from(tree, addresses) {
@@ -67,10 +72,17 @@ export class OffSet {
   set(p, out) {
     this.known = null;
     if (bent(p)) {
-      this.bends.delete(where(p)); // so that the newest stands last: of two held values the last one counts
-      return void (out && this.bends.set(where(p), p));
+      this.bends.delete(nameOf(p)); // so that the newest stands last: of two held values the last one counts
+      return void (out && this.bends.set(nameOf(p), p));
     }
-    this.bends.delete(where(p));
+    for (const [name, b] of this.bends) if (where(b) === where(p)) this.bends.delete(name);
+    this.#mark(p, out);
+  }
+
+  /** Put a part back that is out all the time. What bends it stays: this makes room for one more bend. */
+  free(p) { this.known = null; this.#mark(p, false); }
+
+  #mark(p, out) {
     if (p.kind === "last") return void this.last[out ? "add" : "delete"](p.name);
     for (let n = p.layers[0]; n <= p.layers[1]; n++) {
       const have = room(p, this.tree.layers[n - 1]);
@@ -93,24 +105,37 @@ export class OffSet {
     }
   }
 
-  /** How a part is bent, as an ending such as "*2", or null. Of several bends on it the factors multiply, and a held value wins. */
+  /** How a part is bent, as endings with commas: "*2, ~0.1, off@12-20", or null. Factors of the same time multiply, and a held value wins. */
   bentAt(p) {
     if (!this.bends.size) return null;
     const over = (mine, asked) => !mine || (asked && mine[0] <= asked[0] && asked[1] <= mine[1]);
-    let times = null, hold = null;
+    const times = new Map(), found = [];
     for (const b of this.bends.values()) {
       const same = b.kind === p.kind || (b.kind === "route" && p.kind === "expert");
       if (!same || b.name !== p.name || !over(b.layers, p.layers) || !over(b.a, p.a) || !over(b.b, p.b)) continue;
-      if (b.kind === "route") return "closed to the router";
-      if (b.hold !== undefined) hold = b.hold;
-      else times = (times ?? 1) * b.times;
+      const at = b.when ? `@${timeText(b.when)}` : "";
+      if (b.kind === "route") {
+        if (b.noise === undefined && !at) return CLOSED;
+        found.push([at, `${b.noise === undefined ? CLOSED : change(b)}${at}`]);
+        continue;
+      }
+      const mine = times.get(at) ?? {};
+      if (b.hold !== undefined) mine.hold = b.hold;
+      else if (b.times !== undefined) mine.times = (mine.times ?? 1) * b.times;
+      else if (b.noise === undefined) mine.off = true;
+      else (mine.noise ??= []).push(change(b));
+      times.set(at, mine);
     }
-    return hold !== null ? `=${hold}` : times !== null ? `*${Number(times.toPrecision(12))}` : null;
+    for (const [at, m] of times) {
+      const first = m.off ? "off" : m.hold !== undefined ? `=${m.hold}` : m.times !== undefined ? `*${Number(m.times.toPrecision(12))}` : null;
+      found.push(...[first, ...(m.off ? [] : m.noise ?? [])].filter(Boolean).map((text) => [at, text + at]));
+    }
+    return found.length ? found.sort((x, y) => x[0].length - y[0].length).map(([, text]) => text).join(", ") : null;
   }
 
   /** Is this very part out, all of it? For a bent address: is it bent in this very way? */
   has(p) {
-    if (bent(p)) { const mine = this.bends.get(where(p)); return Boolean(mine) && format(mine) === format(p); }
+    if (bent(p)) { const mine = this.bends.get(nameOf(p)); return Boolean(mine) && format(mine) === format(p); }
     if (p.kind === "last") return this.last.has(p.name);
     let any = false;
     for (let n = p.layers[0]; n <= p.layers[1]; n++) {
@@ -137,7 +162,7 @@ export class OffSet {
     const inside = ["expert", "expertNeuron", "shared", "sharedNeuron", "neuron", "route"].includes(p.kind);
     if (inside && mine.flags.has("mlp")) return `L${n}.mlp`;
     if (p.kind === "expertNeuron" && mine.experts.has(p.a[0])) return `L${n}.E${p.a[0]}`;
-    if (p.kind === "expertNeuron" && this.bentAt({ kind: "expert", layers: [n, n], a: [p.a[0], p.a[0]] }) === "closed to the router") return `L${n}.E${p.a[0]}.route`;
+    if (p.kind === "expertNeuron" && this.bentAt({ kind: "expert", layers: [n, n], a: [p.a[0], p.a[0]] }) === CLOSED) return `L${n}.E${p.a[0]}.route`;
     if (p.kind === "sharedNeuron" && mine.flags.has("shared")) return `L${n}.S`;
     return null;
   }
@@ -185,7 +210,7 @@ export class OffSet {
 
   /** How many of each kind were pulled out, as they were pulled: a layer is one layer, not its thousand neurons. */
   counts() {
-    const c = { layer: 0, attn: 0, mlp: 0, ple: 0, shared: 0, norm: this.last.size, head: 0, expert: 0, neuron: 0, bent: this.bends.size };
+    const c = { layer: 0, attn: 0, mlp: 0, ple: 0, shared: 0, norm: this.last.size, head: 0, expert: 0, neuron: 0, bent: 0, noisy: 0, timed: 0 };
     for (const mine of this.layers) {
       for (const f of mine.flags) c[f]++;
       c.norm += mine.norms.size;
@@ -194,8 +219,18 @@ export class OffSet {
       c.neuron += mine.neurons.size + mine.sharedNeurons.size;
       for (const r of mine.expertNeurons.values()) c.neuron += r.size;
     }
+    for (const b of this.bends.values()) c[b.noise !== undefined ? "noisy" : altered(b) ? "bent" : "timed"] += this.#span(b);
     return c;
   }
+
+  /** How many parts a bend reaches: noise in forty layers is not one part. */
+  #span(b) {
+    const wide = (r) => (r ? r[1] - r[0] + 1 : 1);
+    return wide(b.layers) * wide(b.a) * wide(b.b);
+  }
+
+  /** The glass: noise after every layer, as a parsed address, or undefined. */
+  get drink() { return [...this.bends.values()].find((b) => b.kind === "layer" && b.noise !== undefined && b.layers[0] === 1 && b.layers[1] === this.layers.length); }
 
   get size() { return Object.values(this.counts()).reduce((a, b) => a + b, 0); }
 }
@@ -204,20 +239,24 @@ const WORDS = {
   layer: ["layer", "layers"], attn: ["attention part", "attention parts"], mlp: ["feed-forward part", "feed-forward parts"],
   ple: ["n-gram part", "n-gram parts"], shared: ["shared expert", "shared experts"], norm: ["norm", "norms"],
   head: ["head", "heads"], expert: ["expert", "experts"], neuron: ["neuron", "neurons"], bent: ["bent part", "bent parts"],
+  noisy: ["noisy part", "noisy parts"], timed: ["part for a time", "parts for a time"],
 };
 
-/** "Out: 2 layers. Bent: 1 part. Pushed: 1 time." for the line above the sheet. */
+/** "Out: 2 layers. Bent: 1. Pushed: 1" for the line above the sheet. */
 export function sum(off, pushes) {
-  const { bent: bends, ...out } = off.counts(), parts = [];
+  const { bent: bends, noisy, timed, ...out } = off.counts(), parts = [], n0 = (n) => n.toLocaleString("en");
   if (Object.values(out).some(Boolean)) parts.push(`Out: ${inWords(off, false)}`);
-  if (bends) parts.push(`Bent: ${bends}`);
+  if (timed) parts.push(`Out for a time: ${n0(timed)}`);
+  if (bends) parts.push(`Bent: ${n0(bends)}`);
+  if (off.drink && noisy === off.layers.length) parts.push(`Noise ${off.drink.noise} everywhere${off.drink.when ? ", for a time" : ""}`);
+  else if (noisy) parts.push(`Noisy: ${n0(noisy)}`);
   if (pushes) parts.push(`Pushed: ${pushes}`);
   return parts.join(". ");
 }
 
 /** "2 layers, 14 heads and 512 neurons", or "nothing". */
 export function inWords(off, bends = true) {
-  const parts = Object.entries(off.counts()).filter(([kind, n]) => n && (bends || kind !== "bent"))
+  const parts = Object.entries(off.counts()).filter(([kind, n]) => n && (bends || !["bent", "noisy", "timed"].includes(kind)))
     .map(([kind, n]) => `${n.toLocaleString("en")} ${WORDS[kind][n === 1 ? 0 : 1]}`);
   if (!parts.length) return "nothing";
   return parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`;

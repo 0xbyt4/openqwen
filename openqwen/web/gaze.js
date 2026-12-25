@@ -1,4 +1,4 @@
-// What the model looked back at to say one word: painted on the words of the talk, with a strip below that says what is shown.
+// What the model looked back at to say one word: painted on the words of the talk, with a part of the word's strip (word.js) that says what is shown.
 
 import { colour, call, fill, h, sharp } from "./dom.js";
 import { best, cover, sharesOf } from "./glance.js";
@@ -174,11 +174,10 @@ export class Gaze {
     this.canvas = h("canvas.gaze-map", { role: "img", "aria-label": "Where in the text these words stand", title: "The whole text, from its first token to the said word. Press to go there.",
       onclick: (e) => this.#go(Math.floor((e.offsetX / this.canvas.clientWidth) * (seen.at + 1))) });
     fill(this.box,
-      h("div.gaze-row", null, h("b", null, `Looking back from ${said}`), layers, heads,
+      h("div.gaze-row", null, layers, heads,
         part && h(`button.small${out ? ".is-out" : ""}`, { type: "button", "aria-pressed": String(out), onclick: () => { this.hooks.toggle(part, !out); this.#draw(); } }, out ? "Put this head back" : "Switch this head off"),
         layer && h("button.quiet.small", { type: "button", onclick: () => this.hooks.open(part ?? { kind: "attn", layers: [layer, layer] }) }, "Show"),
-        h("span.gap"), h("button.quiet.small", { type: "button", onclick: () => this.close() }, "Close")),
-      h("div.gaze-row", null, Object.entries(TABS).map(([key, text]) => h("button.tab.small", { type: "button", "aria-pressed": String(key === measure), onclick: () => { this.measure = key; this.#show(); } }, text)),
+        Object.entries(TABS).map(([key, text]) => h("button.tab.small", { type: "button", "aria-pressed": String(key === measure), onclick: () => { this.measure = key; this.#show(); } }, text)),
         h("label.check", { title: "Leaves the first token, the signs of the chat, spaces and all marks out of the colours." }, h("input", { type: "checkbox", checked: this.past, onchange: (e) => { this.past = e.target.checked; this.#draw(wait); } }), " Look past signs and marks"),
         h("span.gap"), h("button.quiet.small", { type: "button", "aria-expanded": String(this.listed), onclick: () => this.#list() }, "Heads with a habit")),
       h("p.gaze-note", null, this.#says(said), " ", h("span.faint", null, this.#more())),

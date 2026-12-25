@@ -19,7 +19,6 @@ import re
 from dataclasses import dataclass
 from functools import partial
 
-import mlx.core as mx
 import numpy as np
 
 READ, THINK, ANSWER = "read", "think", "answer"
@@ -171,6 +170,8 @@ class Clock:
 
     def choose(self, name, value, sets, make):
         """The value as `make(set)(value)` leaves it, at each row by the set of its step. `sets` has one entry for each step."""
+        import mlx.core as mx  # here, because the stand-in reads addresses too and runs without it
+
         steps = np.maximum(self.rows(name, value) - self.begin, 0)  # an old block that is only read now belongs to this step
         mine = [sets[i] for i in steps]
         out = None

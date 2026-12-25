@@ -1,9 +1,9 @@
 // What a person keeps: oddities, sets of parts, talks; and the dares with their records.
 
-import { picture, shapeOf, smallMap } from "./card.js";
+import { picture, pieces, shapeOf, smallMap } from "./card.js";
 import { $, call, fill, h, toast } from "./dom.js";
 import { beats, DARES, SEEN } from "./play.js";
-import { cut, nameFor, textOf } from "./talk.js";
+import { cut, marksOf, nameFor, textOf } from "./talk.js";
 import { what } from "./turn.js";
 
 const at = (kind, name) => `/api/${kind}/${encodeURIComponent(name)}`;
@@ -31,7 +31,7 @@ export class Shelf {
       const name = await this.free("oddities", nameFor(turn));
       const value = {
         question: turn.question, normal: turn.normal && turn.changed ? textOf(turn.normal) : "", changed: textOf(turn.changed ?? turn.normal),
-        off: turn.off, push: turn.push ?? [], settings: turn.settings, before: this.hooks.before(turn), model: turn.model ?? this.hooks.model(), shape: shapeOf(this.hooks.tree()),
+        off: turn.off, push: turn.push ?? [], marks: turn.changed ? marksOf(turn) : [], settings: turn.settings, before: this.hooks.before(turn), model: turn.model ?? this.hooks.model(), shape: shapeOf(this.hooks.tree()),
       };
       await call("PUT", at("oddities", name), value);
       toast(`Kept as “${name}”.`, { name: "Show and name it", do: () => this.open("oddities", name) });
@@ -101,7 +101,7 @@ export class Shelf {
     const el = h("article.card", null,
       h("div.card-side", null, smallMap(v), h("p.mono", { title: v.off.join(", ") }, what(v) || "nothing out")),
       h("div.card-main", null, this.#name("oddities", item), h("p.card-question", null, v.question),
-        h("div.card-answers", null, v.normal ? h("p", null, h("b", null, "Normal"), v.normal) : null, h("p.changed", null, h("b", null, what(v) ? "Changed" : "Said"), v.changed || "(nothing)")),
+        h("div.card-answers", null, v.normal ? h("p", null, h("b", null, "Normal"), v.normal) : null, h("p.changed", null, h("b", null, what(v) ? "Changed" : "Said"), v.changed ? pieces(v.changed, [v.changed], v.marks ?? [])[0].map(([text, under]) => (under ? h("span.under", null, text) : text)) : "(nothing)")),
         h("p.faint", null, `${v.model}, ${day(item)}`),
         h("div.turn-buttons", null,
           h("button.quiet.small", { type: "button", onclick: use(() => this.hooks.replay(v, `“${item.name}” is set up again.`)) }, "Try it again"),

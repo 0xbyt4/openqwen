@@ -13,7 +13,9 @@ web files. The talk is on the left, the inside of the model on the right.
    that they push towards. Then switch them off and see what changes.
 6. **Hunt**: press a word of an answer, and the program looks for the fewest parts whose removal takes it away.
 7. **Meet the experts**: a map of all of them lights up while an answer is written; pull out all that are called for code.
-8. **Keep** a set of switches under a name (a recipe) and load it again.
+8. **Pour it a drink**, or change a part only for a time: while it thinks, on the words 12 to 20, from a pressed word on.
+9. **Find the damage** of a changed answer, layer by layer, and **transplant** one question's thought into the answer to another.
+10. **Keep** a set of switches under a name (a recipe) and load it again.
 
 ## Addresses
 
@@ -194,6 +196,7 @@ More that reads, as functions that take the `Lab` (hold `lab.lock`):
 | `neurons.weigh(lab, address, text or tokens, off)` | what switching it off changes, against others of the same strength |
 | `neurons.trust(lab)` | layer by layer, how far words read from the weights can be believed |
 | `sober.limits(lab, tokens, start, part, seed, tell)` | for each layer the noise at which fewer than half of an answer's words stay the first choice |
+| `lab.sober(tokens, start, part, emit, stop)` | the same as events, layer by layer: `{"event": "limit", "n", "limit", "kept": [[noise, share], ...]}`, then `end` with `words`, `normal`, `seconds` |
 | `lab.gaze(tokens, position, off, push, start, layer, head, texts)` | for each token before `position`: `looked` and `fetched`; `check`, `left_out`, and for a layer its `heads`. One reading serves every word from `start` on |
 | `lab.mattered(tokens, position, ..., places)` | `p`, and for each hidden word `{"place", "p", "moved", "lot"}`; `without`: the head or the attention gone |
 | `lab.habits()` | the heads that do the same on every text: `{"heads": [{"layer", "head", "habit", "share", "low", "high", "even"}], "asked"}` |
@@ -420,6 +423,9 @@ Loopback only, `Host` and `Origin` checked. JSON; a run is a server-sent event s
 | `POST /api/stop` | |
 | `POST /api/look`, `POST /api/find`, `GET /api/neuron/{address}` | as above |
 | `POST /api/gaze`, `POST /api/mattered`, `POST /api/habits` | `lab.gaze`, `lab.mattered`, `lab.habits` |
+| `POST /api/sober {tokens, start, part}` | the events of `lab.sober`; `part` is empty, `.attn` or `.mlp` |
+| `POST /api/damage {messages, off, settings}`, `POST /api/heal {..., layer, way}` | the events of `lab.damage` and `lab.heal` |
+| `POST /api/transplant {giver, taker, settings, take, words, layers, follow, off}` | the events of `lab.transplant`; `words` up to 200 |
 | `GET /api/experts`, `GET /api/experts/{address}` | the map: calls, groups, proofs; one expert with the words that it was called for |
 | `POST /api/experts/map`, `POST /api/experts/weigh {group}` | make the map, prove a group: events `progress` (`read`, `of`), `weighed` (`result`), `end` |
 | `GET/PUT/DELETE /api/recipes[/{name}]`, `GET/PUT/DELETE /api/chats[/{id}]` | kept in the data folder |

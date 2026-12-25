@@ -1,5 +1,8 @@
 // What a talk is made of, and what can be measured about two answers. No drawing here.
 
+import { format, parse } from "./address.js";
+import { covers, parseTime } from "./time.js";
+
 /** The first place where two rows of tokens differ, or null when they are the same. */
 export function partedAt(a, b) {
   const n = Math.min(a.length, b.length);
@@ -23,6 +26,41 @@ export const textOf = (side) => (side?.tokens ?? []).filter((t) => !t.thinking).
 export const percent = (p) => (p >= 0.995 ? "over 99%" : p < 0.01 ? "under 1%" : `${Math.round(p * 100)}%`);
 
 const quote = (text) => `“${text.trim() || (text.includes("\n") ? "a new line" : "a space")}”`;
+
+const timed = new WeakMap();
+/** What was at work only for a time in a turn: [{text, when}], switches and pushes. */
+function timesOf(turn) {
+  if (!timed.has(turn)) {
+    const switches = turn.off.filter((a) => a.includes("@")).map(parse).filter(Boolean).map((p) => ({ text: format(p), when: p.when }));
+    timed.set(turn, [...switches, ...(turn.push ?? []).filter((p) => p.when).map((p) => ({ text: `The push at L${p.layer}`, when: parseTime(p.when) }))]);
+  }
+  return timed.get(turn);
+}
+
+/** Which of them were at work when a word was chosen. */
+export const during = (turn, token) => timesOf(turn).filter((t) => covers(t.when, token.when)).map((t) => t.text);
+
+/** The ones whose time never came: the thought was not there, or the answer was over before. */
+export function idle(turn) {
+  if (!["stop", "length"].includes(turn.changed?.end) || !turn.changed.tokens.some((t) => t.when)) return [];
+  return timesOf(turn).filter((t) => t.when.part !== "read" && !turn.changed.tokens.some((word) => covers(t.when, word.when))).map((t) => t.text);
+}
+
+/** Where in the text of the changed answer such words stand: [[from, to], ...], in letters. */
+export function marksOf(turn) {
+  const found = [];
+  let at = 0;
+  for (const t of (turn.changed?.tokens ?? []).filter((t) => !t.thinking)) {
+    const end = at + t.text.length;
+    if (t.text && during(turn, t).length) found.at(-1)?.[1] === at ? (found.at(-1)[1] = end) : found.push([at, end]);
+    at = end;
+  }
+  return found;
+}
+
+/** Long texts: one word after a prompt of 1,529 tokens had a chance of 56% to 92%, depending only on the size of the pieces in which the prompt was read. */
+export const LONG = 1000;
+export const longWords = (turn) => ((turn.prompt?.length ?? 0) > LONG ? "This talk is long, and chances are only rough here: in a test they moved by a third with the way the text was read." : "");
 
 /** One sentence that says what the switch did, from the two rows of tokens alone. */
 export function verdict(turn) {

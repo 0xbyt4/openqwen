@@ -4,6 +4,8 @@ The answer that the model gave is read again with noise at one layer. A word is 
 place, with all words before it as they were. A layer's limit is the smallest amount on the ladder at which fewer than half are kept.
 """
 
+import time
+
 import mlx.core as mx
 
 from openqwen.inside import inside_of
@@ -44,3 +46,25 @@ def limits(lab, tokens, start, part="", seed=0, tell=None):
         if tell:
             tell(row)
     return {"words": said.size, "normal": normal, "layers": layers}
+
+
+class _Stopped(Exception):
+    pass
+
+
+def watch(lab, tokens, start, part, emit, stop):
+    """The limits as events, one for each layer as soon as it is known, and an end that says how it went."""
+    began, end = time.perf_counter(), {"reason": "stop"}
+
+    def tell(row):
+        emit({"event": "limit", **row})
+        if stop is not None and stop.is_set():
+            raise _Stopped
+
+    with lab.lock:
+        try:
+            found = limits(lab, tokens, start, part, tell=tell)
+            end |= {"words": found["words"], "normal": found["normal"]}
+        except _Stopped:
+            end = {"reason": "stopped"}
+    emit({"event": "end", **end, "seconds": round(time.perf_counter() - began, 3)})
