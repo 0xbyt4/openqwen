@@ -1,7 +1,7 @@
 // How one question and its answers look on the page.
 
 import { fill, h } from "./dom.js";
-import { partedAt, verdict } from "./talk.js";
+import { differAt, verdict } from "./talk.js";
 
 export const some = (off, n = 3) => (off.length <= n ? off.join(", ") : `${off.slice(0, n).join(", ")} and ${off.length - n} more`);
 
@@ -72,14 +72,17 @@ export class TurnView {
     }
     view.box.classList.toggle("waiting", !data.end && !data.tokens.length);
     view.box.classList.toggle("running", !data.end);
-    if (data.end) view.end.textContent = data.wrong ?? (data.tokens.length ? ENDS[data.end] ?? "" : data.end === "stopped" ? "Stopped." : "It said nothing at all.");
+    if (data.end) {
+      const end = data.wrong ?? (data.tokens.length ? ENDS[data.end] ?? "" : data.end === "stopped" ? "Stopped." : "It said nothing at all.");
+      view.end.textContent = [end, data.again && "Asked before, so this is the same answer, not worked out again."].filter(Boolean).join(" ");
+    }
     if (side === "changed" && this.turn.normal) this.mark();
   }
 
   /** Show where the two answers part. */
   mark() {
     const { normal, changed } = this.turn;
-    const at = partedAt(normal.tokens, changed.tokens);
+    const at = differAt(normal, changed);
     if (at === null || at === this.marked || (at >= changed.tokens.length && !changed.end) || (at >= normal.tokens.length && !normal.end)) return;
     this.marked = at;
     for (const side of ["normal", "changed"]) {

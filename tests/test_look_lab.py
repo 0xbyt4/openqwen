@@ -5,13 +5,12 @@ import os
 import threading
 import unittest
 
-from tests import tiny  # noqa: F401  it chooses the CPU
-
 import mlx.core as mx
 
 from openqwen.address import AddressError
 from openqwen.load import load
 from openqwen.neurons import FindError
+from tests import tiny  # noqa: F401  it chooses the CPU
 
 FOLDER = os.environ.get("OPENQWEN_SMALL")
 ASK = [{"role": "user", "content": "What is the capital of France?"}]

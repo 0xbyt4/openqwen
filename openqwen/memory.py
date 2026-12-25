@@ -1,9 +1,14 @@
 """What a model needs in memory, what is free, and who holds the rest."""
 
+import fcntl
 import json
+import os
 import re
 import struct
 import subprocess
+import tempfile
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 GB = 1_000_000_000
@@ -23,12 +28,12 @@ def header(path: Path) -> dict:
 
 
 def weights(folder: Path) -> int:
-    """Bytes of the tensors that a load brings into memory: no picture part, no n-gram tables that stay on disk."""
-    on_disk = (folder / "ple-store.json").exists()
+    """Bytes of the tensors that a load brings into memory: no picture part, no second head that guesses ahead (`mtp`), and no
+    n-gram tables, which stay on disk."""
     total = 0
     for path in sorted(folder.glob("*.safetensors")):
         for name, tensor in header(path).items():
-            if "vision" in name or "visual" in name or (on_disk and "ngram_embedding" in name):
+            if any(part in name for part in ("vision", "visual", "mtp.", ".ngram_embedding.")):
                 continue
             start, end = tensor["data_offsets"]
             total += end - start
@@ -39,6 +44,21 @@ def need(folder: Path) -> int:
     return int(weights(folder) + WORK)
 
 
+@contextmanager
+def turn(folder: Path) -> Iterator[None]:
+    """One load at a time on this machine, in whatever openqwen it runs. The memory is counted when the turn has come.
+
+    Without it two programs that load at the same moment both see the memory as free. The system takes the lock back when its
+    process ends, however it ends.
+    """
+    with (Path(tempfile.gettempdir()) / "openqwen-load.lock").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        needed, free = need(folder), available()
+        if needed > free:
+            raise MemoryError(refusal(needed, free, biggest()))
+        yield
+
+
 def available() -> int:
     """Memory that a program can have now without pushing others out: empty pages and pages that only mirror files."""
     text = subprocess.run(["vm_stat"], capture_output=True, text=True, timeout=10, check=True).stdout
@@ -46,6 +66,11 @@ def available() -> int:
     count = {k.strip(): int(v) for k, v in re.findall(r"^(.+?):\s+(\d+)\.", text, re.MULTILINE)}
     pages = count["Pages free"] + count["Pages purgeable"] + count["File-backed pages"]
     return max(0, int(pages * page - SPARE))
+
+
+def total() -> int:
+    """All the memory that this Mac has."""
+    return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
 
 
 def biggest(limit: int = 1) -> list[tuple[str, int]]:
@@ -68,6 +93,11 @@ def refusal(needed: int, free: int, holders: list[tuple[str, int]]) -> str | Non
     """The sentence that says why a model does not fit, or None when it does."""
     if needed <= free:
         return None
+    if needed > total() - SPARE:
+        return (
+            f"This model needs about {gb(needed)} of memory and this Mac has {gb(total())}. It cannot run here, whatever you close. "
+            "Pick a smaller model."
+        )
     text = f"This model needs about {gb(needed)} of memory and {gb(free)} can be had now."
     if holders:
         name, size = holders[0]

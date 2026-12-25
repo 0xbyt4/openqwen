@@ -12,6 +12,7 @@ can listen at one point: they are asked in order, each gets what the one before 
 
 Values, for B rows of T tokens:
 
+    words                  (B, T)                       the tokens of this step, only to read. start = tokens in the cache before them
     L12.in, L12.out        (B, T, streams * hidden)     about of .out: before = what came in
     L12.attn.in            (B, T, hidden)               what goes into the attention, after the norm (or the mixer) before it
     L12.attn.heads         (B, T, heads, width)
@@ -19,6 +20,7 @@ Values, for B rows of T tokens:
     L12.mlp.out            (B, T, hidden)               gates, the same
     L12.ple.out            (B, T, streams * hidden)
     L12.route              (B, T, experts)              the scores before softmax
+    L12.chosen             (B, T, chosen)               the numbers of the experts that the router calls; for reading only
     L12.experts            (B, T, chosen, neurons)      experts = their numbers, scores = their weights, both (B, T, chosen)
     L12.shared             (B, T, neurons)              scale = (B, T, 1), the factor on the shared expert's output
     L12.neurons            (B, T, neurons)
@@ -44,6 +46,8 @@ from mlx_vlm.models.qwen4_exp.language import (
     Qwen4ExpRMSNormGated,
 )
 from mlx_vlm.models.switch_layers import _gather_sort, _scatter_unsort
+
+from openqwen.guard import guard
 
 NORMS = (nn.RMSNorm, nn.LayerNorm, Qwen4ExpRMSNorm, Qwen3_5RMSNormGated, Qwen4ExpRMSNormGated)
 GATED_NORMS = (Qwen3_5RMSNormGated, Qwen4ExpRMSNormGated)
@@ -72,6 +76,16 @@ class Tap:
     def seen(self):
         """What the taps of one layer tell each other: the last gates, router scores and input."""
         return self.points.seen.setdefault(self.n, {})
+
+
+class WordsTap(Tap):
+    """The whole model: what it is given, before anything else is asked."""
+
+    def around(self, inner, ids, *args, **kwargs):
+        cache = kwargs.get("cache", args[2] if len(args) > 2 else None)
+        first = self.points.model.model.fa_idx  # the library, too, reads the place in the text from this layer
+        self.at("words", ids, start=0 if cache is None else int(cache[first].offset))
+        return inner(ids, *args, **kwargs)
 
 
 class LayerTap(Tap):
@@ -137,6 +151,14 @@ class RouteTap(Tap):
         scores = self.at("route", inner(x))
         self.seen["route"] = scores
         return scores
+
+
+class ChosenTap(Tap):
+    """Who is called, and nothing else: the library computes the experts, so listening here costs next to nothing."""
+
+    def around(self, inner, x, chosen):
+        self.at("chosen", chosen)
+        return inner(x, chosen)
 
 
 class ExpertsTap(Tap):
@@ -280,6 +302,7 @@ class Points:
     """
 
     def __init__(self, language_model):
+        guard(language_model)
         self.model = language_model
         self.names = []  # every point, in the order of the forward pass as far as one line can say it
         self.parts = {}  # layer number -> how many heads, neurons (of one expert, if there are experts), experts, shared; ple
@@ -288,6 +311,7 @@ class Points:
         self.listeners = {}
         self._tapped = []
         self._spots = {}  # point -> [(module, make its tap)]
+        self._add("words", (language_model, partial(WordsTap, self, None)))
         for n, layer in enumerate(language_model.model.layers, start=1):
             self._add_layer(n, layer)
         end = getattr(language_model.model, "norm", None)
@@ -340,6 +364,7 @@ class Points:
             route = (mlp.gate, partial(RouteTap, self, n))
             self._add(f"L{n}.route", route)
             self._add(f"L{n}.experts", (mlp.switch_mlp, partial(ExpertsTap, self, n, mlp)), route)
+            self._add(f"L{n}.chosen", (mlp.switch_mlp, partial(ChosenTap, self, n)))  # outside of the tap above, which does not call the library
             shared = partial(NeuronsTap, self, n, mlp, True)
             sizes = {
                 "neurons": down_width(mlp.switch_mlp),

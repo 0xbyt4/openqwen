@@ -124,7 +124,7 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(280p
 .back { background: var(--off); border-color: var(--off); color: var(--on-off); padding: 3px 11px; }
 .picker { padding: 7vh 32px 32px; overflow-y: auto; max-width: 720px; }
 .picker.slim { padding: 8px 16px; }
-.picker > * + * { margin-top: 14px; }
+.picker > * + *, .no-model > * + * { margin-top: 14px; }
 .models { list-style: none; padding: 0; display: grid; gap: 6px; }
 .model-row { width: 100%; text-align: left; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 14px; padding: 11px 14px; }
 .model-row strong { font-weight: 600; }
@@ -199,6 +199,39 @@ summary { cursor: pointer; }
 .norms .lever .peg { color: var(--norm); }
 .stack { display: grid; gap: 5px; min-width: 0; }
 .field { display: block; width: 100%; cursor: pointer; touch-action: none; outline: none; }
+
+/* the map of the experts: it takes the place of the sheet */
+.atlas { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-rows: max-content max-content max-content minmax(176px, 1fr); gap: 6px; padding: 4px 16px 10px; }
+.with-map #sheet, .with-map #readout { display: none; }
+.map-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 1px; margin-left: -8px; }
+.map-chips .faint { font-size: 11.5px; }
+.map-chips .tab { padding-inline: 7px; }
+.map-right { white-space: nowrap; }
+.map-line { min-height: 40px; font-size: 13px; }
+.map-field { display: block; width: 100%; outline: none; cursor: pointer; }
+.map-panel { border-top: 1px solid var(--line); padding-top: 7px; overflow-y: auto; font-size: 13px; display: grid; gap: 6px; align-content: start; }
+.map-panel progress { accent-color: var(--mlp); vertical-align: -2px; width: 130px; }
+.map-head, .map-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.map-head .peg { color: var(--mlp); }
+.map-face { display: grid; grid-template-columns: minmax(0, 11fr) minmax(0, 9fr); gap: 4px 22px; }
+.map-face > div { display: grid; gap: 5px; align-content: start; }
+.map-face .word { display: inline-block; margin-bottom: 2px; }
+.map-kinds { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 3px; font-size: 10.5px; color: var(--muted); text-align: center; }
+.map-kinds > span { overflow: hidden; }
+.map-kinds b { display: block; color: var(--ink); font-weight: 600; white-space: nowrap; }
+.map-kinds .bar-box { height: 26px; display: flex; align-items: end; border-bottom: 1px solid var(--line); }
+.map-kinds i { display: block; width: 100%; background: var(--mlp); }
+.map-moments { list-style: none; padding: 0; }
+.map-moments li { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); line-height: 1.5; white-space: pre; }
+.map-moments span { overflow: hidden; color: var(--muted); }
+.map-moments li > span:first-child { display: flex; justify-content: flex-end; }
+.map-moments span span { flex: none; }
+.map-moments b { background: var(--mlp-soft); border-radius: 2px; }
+.map-lost { border-collapse: collapse; font-size: 11.5px; width: 100%; }
+.map-lost caption { text-align: left; font-size: 12px; }
+.map-lost th, .map-lost td { font-weight: 400; text-align: right; padding: 1px 4px; }
+.map-lost th:first-child { text-align: left; white-space: nowrap; }
+.map-lost .own { font-weight: 700; background: color-mix(in srgb, var(--ink) 8%, transparent); }
 
 .readout { border-top: 1px solid var(--line); padding: 7px 16px 8px; height: 56px; flex: none; overflow: hidden; font-size: 13px; }
 .readout p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -284,6 +317,24 @@ dialog::backdrop { background: rgb(8 16 20 / .5); }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 
+/* the hunt, below the answer whose word it is about */
+.hunt-offer { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin-top: 10px; padding: 9px 11px; background: var(--panel); border: 1px solid var(--line); border-radius: 7px; }
+.hunt-kinds .tab:first-of-type { margin-left: 5px; }
+.hunt-offer input { width: 118px; padding: 2px 7px; }
+.hunt { margin-top: 12px; padding: 11px 13px; background: var(--panel); border: 1px solid var(--line); border-radius: 7px; display: grid; gap: 7px; }
+.hunt h3 { font: 700 16px/1.2 var(--plate); }
+.hunt p { overflow-wrap: anywhere; }
+.hunt .chips.wrap { flex-wrap: wrap; overflow: visible; }
+.hunt-track { display: flex; align-items: flex-end; gap: 2px; height: 46px; border-bottom: 1px solid var(--line); overflow: hidden; }
+.hunt-track i { flex: 0 1 9px; min-width: 2px; background: var(--muted); border-radius: 1px 1px 0 0; }
+.hunt-track i.met { background: var(--off); }
+.hunt-line { min-height: 2.9em; }
+.hunt-two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.hunt-two b { display: block; font: 700 12px/1.6 var(--plate); }
+.hunt-two .changed b, .hunt-others .now { color: var(--off); }
+.hunt-others { display: grid; grid-template-columns: minmax(90px, 2fr) 3fr; gap: 3px 12px; font-size: 13px; overflow-wrap: anywhere; }
+.hunt-others dt { color: var(--muted); }
+.hunt .turn-buttons { margin-left: 0; align-items: center; gap: 8px; }
 /* what the model looked back at: painted on the words of the talk */
 .gaze { border-top: 1px solid var(--line); background: var(--panel); padding: 8px 20px 9px; display: grid; gap: 5px; font-size: 13px; max-height: 46%; overflow-y: auto; flex: none; }
 .gaze.asking { opacity: .75; }

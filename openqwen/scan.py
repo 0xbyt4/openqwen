@@ -14,7 +14,7 @@ import mlx.core as mx
 import numpy as np
 
 from openqwen.anatomy import width
-from openqwen.inside import WORD, as_message
+from openqwen.inside import TOO_LARGE, WORD, ReadError, as_message
 
 # Plain text of many kinds. A neuron that is strong here is strong on anything.
 ORDINARY = """The train to the coast leaves at seven in the morning, and most people sleep until the sea comes into view.
@@ -152,6 +152,8 @@ class Scan:
         for group, tokens, values, weight in values_by_group(name, value, about):
             signed = values * weight[:, None] * lengths(self.inside, group)
             size = np.abs(signed)
+            if not np.isfinite(size).all():
+                raise ReadError(TOO_LARGE)
             column = np.arange(size.shape[1])
             top = size.argmax(axis=0)
             ok = self.allowed[tokens]
