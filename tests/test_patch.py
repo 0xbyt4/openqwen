@@ -78,7 +78,7 @@ class PatchTest(unittest.TestCase):
     def test_a_state_put_where_it_came_from_changes_nothing(self):
         for make in MAKES:
             lab = self.lab(make())
-            prompt, edge = patch._question(lab, A, False)
+            prompt, _ = patch._question(lab, A, False)
             pairs = lab.listeners(["L1.mlp"])
             plain = list(patch.Graft(lab, None, {}, prompt, pairs, [], [None] * len(prompt), False).words(8, None))
             points = [f"L{n}.out" for n in lab.points.parts]
@@ -157,7 +157,7 @@ class PatchTest(unittest.TestCase):
 
     def test_a_giver_that_reads_along(self):
         lab, hand = self.lab(tiny.qwen4()), tiny.qwen4()
-        a, edge_a = patch._question(lab, A, False)
+        a, _ = patch._question(lab, A, False)
         b, edge_b = patch._question(lab, B, False)
         start, *rows, _ = self.transplant(lab, words=4, follow=True)
         for n, row in enumerate(rows, start=1):
