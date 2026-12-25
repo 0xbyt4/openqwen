@@ -4,6 +4,8 @@ openqwen shows the inside of an open language model while you talk to it. You sw
 neuron, ask your question, and read two answers side by side: the normal one and the one with the part missing. It runs on your Mac
 alone, with Qwen3.5 and Qwen4.
 
+This is an independent project. It is not made, endorsed or supported by the Qwen team or Alibaba.
+
 ![The page: on the left a question with two answers, on the right all layers of the model, seven feed-forward parts pulled out](docs/page.png)
 
 ## Start
@@ -11,7 +13,7 @@ alone, with Qwen3.5 and Qwen4.
 You need a Mac with Apple silicon and macOS 14 or later.
 
 ```sh
-git clone ADDRESS-OF-THIS-REPOSITORY openqwen
+git clone https://github.com/0xbyt4/openqwen.git
 cd openqwen
 ./openqwen.command
 ```
@@ -81,3 +83,8 @@ OPENQWEN_SMALL=~/models/ovisocr3 .venv/bin/python -m unittest   # the same and m
 node --test 'tests/web/*.test.mjs'                             # the page's logic
 uvx ruff check
 ```
+
+## Licence
+
+Copyright 2026 0xbyt4. openqwen is under the [Apache License 2.0](LICENSE). No model comes with it: the models belong to their makers and
+have licences of their own.

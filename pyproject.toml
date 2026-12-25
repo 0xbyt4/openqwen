@@ -3,6 +3,8 @@ name = "openqwen"
 version = "0.1.0"
 description = "See inside an open language model while you talk to it, switch parts of it off, and compare what it says."
 readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 requires-python = ">=3.12"
 # Exact versions: openqwen reaches into mlx-vlm's model classes, and "nothing off means not a bit differs" was proved with these.
 dependencies = [
