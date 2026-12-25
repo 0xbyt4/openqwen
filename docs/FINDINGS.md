@@ -59,6 +59,26 @@ The three other languages were hurt in 1 answer of 72, a German joke that the no
 | Russian | Как у тебя дела сегодня? *(How are you today?)* | Спасибо, что спросили! *(Thanks for asking!)* | سلام! ممنون، من خوبم. تو چطوری؟ *(Persian: Hello! Thanks, I am well. How are you?)* |
 
 - **How often:** each question once; one draw by lot for each language.
+- **Asked again, with new questions:** ten others in each language, and four each in Spanish, Italian and English, which the groups were not made for.
+
+| Out | Wholly in that language | By lot, three draws, five of the questions | Spanish and Italian | English |
+|---|---|---|---|---|
+| French, 72 | 0 of 10 | 15 of 15 | **8 of 8 with English mixed in** | 4 of 4 stay |
+| German, 56 | 0 of 10 | 15 of 15 | 8 of 8 stay | 4 of 4 stay |
+| Russian, 72 | 0 of 10 | 14 of 15 | 8 of 8 stay | 4 of 4 stay |
+| all three, 200 | 0 of 15 | | 8 of 8 with English mixed in | 4 of 4 stay |
+| the group "English", 318 | 4 of 4 stay | | | French, German and Russian stay, too: 6 of 6 |
+
+  So "French" is too narrow a name: these 72 serve Spanish and Italian as well. And the group "English" is not what English hangs on.
+
+| Out | Asked | Changed |
+|---|---|---|
+| French | Combien de jours y a-t-il dans une semaine ? *(How many days are in a week?)* | Y'a 7 days in a week. |
+| French | Pourquoi la mer est-elle salée ? *(Why is the sea salty?)* | # Pourquoi is the sea salty?… |
+| French | Raconte une courte histoire de pirate. *(Tell a short pirate story.)* | # El Blackwood's Last Island / Rain hung over the Palawan Sea like a curtain of lead… *(The story came in fluent Turkish. This is a translation.)* |
+| German | Wie viele Tage hat eine Woche? *(How many days has a week?)* | Eine неделя (неделя) имеет **7 дней**… *(German for one word, then Russian.)* |
+| all three | Сколько дней в неделе? *(The same in Russian.)* | В一周有 **7天**（七天）… *(Russian for one letter, then Chinese.)* |
+
 - **A second way to measure it:** the chance that the model gives to the word that really comes next, as a mean over the words of texts that
   the map had not seen.
 
