@@ -47,6 +47,7 @@ LEAST_CALLS, LEAST_TEXTS = 10, 4  # and it does not rest on fewer calls or fewer
 SURE = 4.0  # and the calls are so many standard deviations above what the rate elsewhere would give: there are many experts to be lucky
 FEW = 10  # below so many calls the page says that there is little to go by
 SHUFFLES = 20
+CLEAR = 0.02  # a smaller difference in surprise is not told as one: 2% of a chance
 DRAWS = 3  # sets of experts drawn by lot, for each way of drawing
 NOTE = (
     "A call says that the router sent a word to this expert. It does not say what the expert did with it, "
@@ -525,8 +526,12 @@ def verdict(count, own, rest):
     line = f"Without {who} the model gives the right next word {times(own['off'])} the chance that it gave before, on {what}"
     line += f" ({own['words']:,} words)" + (f", and {times(rest['off'])} on {rest['name']}. " if rest else ". ")
     if rest is None:
-        fewer = own["off"] < min(own["any"])
-        first = "These are easier to do without than others." if fewer else "These are missed as much as others."
+        if own["off"] < min(own["any"]) - CLEAR:
+            first = "These are easier to do without than others."
+        elif own["off"] > max(own["any"]) + CLEAR:
+            first = "These are missed more than others."
+        else:
+            first = "These are missed no more and no less than others."
         return f"{first} {line}Without as many drawn by lot from the same layers: {span(own['any'])}."
     line += f"Without as many others that are called as often: {span(own['busy'])} on {what}. "
     line += f"Without others that are called as often for {what}: {span(own['alike'])}."
