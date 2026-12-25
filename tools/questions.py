@@ -262,7 +262,7 @@ PERSON = re.compile(
     r"drove|slept|grew up|was born|cooked|cried|brushed|took (a |my )(\w+ ){0,2}(shower|walk|nap|bus|dog|train)|met (up )?(with )?(\w+ ){0,2}(friends?|"
     r"family|colleagues?)|visited|played|watched|stayed|spent (the|my|most|a|some|last|this)|live in|dreamed|dreamt|am \d+ years old|am (a )?(human|person|"
     r"man|woman|student|teacher|girl|boy)( being)?|have (a |two |three |one )(\w+ ){0,2}(dogs?|cats?|pets?|brothers?|sisters?))\b"
-    r"|\bi'm (\d+ years old|(a )?(human|person|man|woman|student|teacher|girl|boy))\b"
+    r"|\bi('m| am) ((about )?\d+ years old|(a |just |very |little |bit |of |busy |happy |young |real |good )*(human|person|man|woman|adult|mother|father|student|teacher|girl|boy)\b)"
     r"|\bmy (\w+ )?(mother|mom|father|dad|wife|husband|kids|children|alarm|kitchen|childhood|bedroom|desk|parents|grandmother|commute|boss)\b"
     r"|\b(with|and) my (\w+ )?(friends|family)\b|\bi got to spend time with (\w+ )?(friends|family)\b",
     re.IGNORECASE,
