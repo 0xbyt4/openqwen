@@ -239,6 +239,16 @@ class TalkTest(unittest.TestCase):
                 events = self.ask(temperature=1.0, off=["L5.mlp"], **settings)
                 self.same(events, self.fresh(temperature=1.0, off=["L5.mlp"], **settings))
 
+    def test_who_was_called(self):
+        """The experts that were called can be asked for later; a model without experts has none, and its answer is still known."""
+        for make, knows in ((tiny.qwen4, False), (tiny.qwen35, True)):
+            lab = Lab("tiny", make(), self.tokenizer, set())
+            self.ask(lab=lab)
+            for off, known in ((["L4.mlp"], knows), (["L3.mlp"], True)):
+                events = self.ask(off=off, lab=lab, calls=True)
+                self.same(events, self.fresh(off=off, lab=lab, calls=True))
+                self.assertEqual(self.ends(events)["normal"]["again"], known)
+
     def test_an_answer_that_ends_by_itself_and_is_told_again(self):
         third = [e["id"] for e in self.ask() if e["event"] == "token"][2]
         lab = Lab("tiny", self.lab.language_model, self.tokenizer, {third})
