@@ -416,7 +416,7 @@ class Map:
     def weigh(self, key, loss, emit, stop):
         """Switch a group off and measure how much harder the three subjects become. Gives None when it was stopped.
 
-        `loss(text, off)` is the surprise (minus the logarithm of the chance) at every next word of a text. What was measured once
+        `loss(text, off)` is the surprise (minus the logarithm of the chance) at every next word of a text that the model writes itself. What was measured once
         is kept, so a stopped proof goes on where it was.
         """
         if key not in GROUPS:
@@ -429,7 +429,7 @@ class Map:
         told = [t for t in self.texts if t.tells]
         sets, measured = self.sets(key), {}
         for n, (name, off) in enumerate(sets.items()):
-            mark = hashlib.sha256("\n".join([*(t.key for t in told), *off]).encode()).hexdigest()[:24]
+            mark = hashlib.sha256("\n".join(["as an answer", *(t.key for t in told), *off]).encode()).hexdigest()[:24]
             path = self.folder / "loss" / f"{mark}.npz"
             if not path.is_file():
                 rows = []
@@ -442,11 +442,11 @@ class Map:
             with np.load(path) as file:
                 measured[name] = [file[f"arr_{i}"] for i in range(len(told))]
         result = self._result(key, measured)
-        _replace(self.folder / f"weighed-{key}.json", lambda file: file.write(json.dumps(result).encode()))
+        _replace(self.folder / f"proof-{key}.json", lambda file: file.write(json.dumps(result).encode()))
         return result
 
     def weighed(self, key):
-        path = self.folder / f"weighed-{key}.json"
+        path = self.folder / f"proof-{key}.json"
         if not path.is_file():
             return None
         result = json.loads(path.read_text("utf-8"))
@@ -525,15 +525,15 @@ def verdict(count, own, rest):
     line = f"Without {who} the model gives the right next word {times(own['off'])} the chance that it gave before, on {what}"
     line += f" ({own['words']:,} words)" + (f", and {times(rest['off'])} on {rest['name']}. " if rest else ". ")
     if rest is None:
-        line += f"Without as many drawn by lot from the same layers: {span(own['any'])}. "
         fewer = own["off"] < min(own["any"])
-        return line + ("So these are easier to do without than others." if fewer else "So these are missed as much as others.")
+        first = "These are easier to do without than others." if fewer else "These are missed as much as others."
+        return f"{first} {line}Without as many drawn by lot from the same layers: {span(own['any'])}."
     line += f"Without as many others that are called as often: {span(own['busy'])} on {what}. "
-    line += f"Without others that are called as often for {what}: {span(own['alike'])}. "
+    line += f"Without others that are called as often for {what}: {span(own['alike'])}."
     if own["off"] <= max(own["busy"]):
-        return line + "So this group does no more here than others: the map shows who is called, and that is all."
+        return f"This group does no more here than others: the map shows who is called, and that is all. {line}"
     if own["off"] <= max(own["alike"]):
-        return line + f"So what counts is how often an expert is called for {what}, not that it is called for little else."
+        return f"What counts is how often an expert is called for {what}, not that it is called for little else. {line}"
     if own["off"] < 2 * rest["off"]:
-        return line + f"So the group matters, but not for {what} alone."
-    return line + f"So the group is real: on {what} it is missed more than others, and elsewhere much less."
+        return f"The group matters, but not for {what} alone. {line}"
+    return f"The group is real: on {what} it is missed more than others, and elsewhere much less. {line}"
