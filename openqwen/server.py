@@ -10,10 +10,10 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 from openqwen import atlas, memory, places, worker
-from openqwen.store import KINDS, NAME_LIMIT, Store
+from openqwen.store import KINDS, NAME_LIMIT, Store, Taken
 
 WEB = Path(__file__).parent / "web"
 BODY_LIMIT = 8_000_000
@@ -539,10 +539,18 @@ class Handler(BaseHTTPRequestHandler):
 
     def asked(self) -> dict:
         """The fields of a question to the model. A page names the model that it shows: another page may have opened a different one."""
-        body, now = self.fields(), self.app.model.folder
-        if now and body.get("folder", str(now.path)) != str(now.path):
-            raise Refused(f"{now.name} is open now: another page opened it. Ask again.")
+        body = self.fields()
+        self.same_model(body.get("folder"))
         return body
+
+    def same_model(self, folder: object) -> None:
+        now = self.app.model.folder
+        if now and folder is not None and folder != str(now.path):
+            raise Refused(f"{now.name} is open now: another page opened it. Ask again.")
+
+    def query(self, name: str) -> str | None:
+        """What stands after the question mark of the address."""
+        return parse_qs(urlsplit(self.path).query).get(name, [None])[0]
 
     def head(self, status: int, kind: str, length: int | None) -> None:
         self.started = True
@@ -564,6 +572,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def get(self, path: list[str]) -> None:
         app = self.app
+        if path[:2] in (["api", "neuron"], ["api", "experts"]):  # these speak of the loaded model
+            self.same_model(self.query("folder"))
         match path:
             case ["api", "state"]:
                 self.reply(app.state())
@@ -631,7 +641,7 @@ class Handler(BaseHTTPRequestHandler):
             case ["api", "mattered"]:
                 self.reply(app.model.answer(gaze_job(self.asked(), "mattered")))
             case ["api", "habits"]:
-                self.body()
+                self.asked()
                 self.reply(app.model.answer({"op": "habits"}))
             case ["api", "find"]:
                 self.reply(app.model.answer(find_job(self.asked())))
@@ -659,7 +669,15 @@ class Handler(BaseHTTPRequestHandler):
     def put(self, path: list[str]) -> None:
         match path:
             case ["api", kind, name] if kind in KINDS and 0 < len(name.strip()) <= NAME_LIMIT:
-                self.reply(self.app.store.put(kind, name, self.body()))
+                try:
+                    seen = self.query("seen")
+                    seen = None if seen is None else float(seen)
+                except ValueError:
+                    raise Refused("'seen' must be a number.", 400) from None
+                try:
+                    self.reply(self.app.store.put(kind, name, self.body(), seen))
+                except Taken:
+                    raise Refused("Another page has written here since. Nothing was overwritten.", 412) from None
             case ["api", kind, _] if kind in KINDS:
                 raise Refused(f"A name has 1 to {NAME_LIMIT} characters.", 400)
             case _:

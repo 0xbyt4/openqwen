@@ -67,6 +67,32 @@ class WithServer(unittest.TestCase):
         self.assertTrue(wait_until_ready(self.app, 20))
 
 
+class TwoPages(WithServer):
+    def test_a_duplicated_tab_does_not_overwrite_the_others_talk(self) -> None:
+        put = lambda seen, value: self.web.call("PUT", f"/api/chats/talk?seen={seen}", value)  # noqa: E731
+        status, first = put(0, {"turns": [1]})
+        self.assertEqual(status, 200)
+        status, mine = put(repr(first["saved"]), {"turns": [1, 2]})  # one tab goes on
+        self.assertEqual(status, 200)
+        status, said = put(repr(first["saved"]), {"turns": [1, 3]})  # its double knows only the first state
+        self.assertEqual((status, "Nothing was overwritten" in said["error"]), (412, True))
+        self.assertEqual(put(0, {})[0], 412)
+        self.assertEqual(put("x", {})[0], 400)
+        self.assertEqual(self.web.call("GET", "/api/chats/talk")[1]["value"], {"turns": [1, 2]})
+        self.web.call("DELETE", "/api/chats/talk")
+        self.assertEqual(put(repr(mine["saved"]), {})[0], 412)  # what a person threw away does not come back
+        self.assertEqual(self.web.call("PUT", "/api/chats/talk", {})[0], 200)
+
+    def test_a_part_of_another_model_is_not_told_as_mine(self) -> None:
+        self.load()
+        for path in ("/api/neuron/L2.E1.N3", "/api/experts"):
+            self.assertEqual(self.web.call("GET", path + "?folder=/stand-in/experts")[0], 200)
+            self.assertEqual(self.web.call("GET", path)[0], 200)
+            status, said = self.web.call("GET", path + "?folder=/stand-in/other")
+            self.assertEqual((status, "another page opened it" in said["error"]), (409, True))
+        self.assertEqual(self.web.call("POST", "/api/habits", {"folder": "/stand-in/other"})[0], 409)
+
+
 class Guard(WithServer):
     def test_only_this_page_may_ask(self) -> None:
         port = self.web.port

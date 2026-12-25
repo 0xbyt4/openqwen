@@ -424,11 +424,11 @@ Loopback only, `Host` and `Origin` checked. JSON; a run is a server-sent event s
 | `POST /api/run {messages, off, settings, compare}` | the events; with `compare` those of `lab.compare` |
 | `POST /api/hunt {messages, word, off, settings}` | the events of a hunt |
 | `POST /api/stop` | |
-| `POST /api/look`, `POST /api/find`, `GET /api/neuron/{address}` | as above |
+| `POST /api/look`, `POST /api/find`, `GET /api/neuron/{address}` | as above. A question that names a `folder` (in a GET after `?`) is refused when another model is open |
 | `POST /api/gaze`, `POST /api/mattered`, `POST /api/habits` | `lab.gaze`, `lab.mattered`, `lab.habits` |
 | `GET /api/experts`, `GET /api/experts/{address}` | the map: calls, groups, proofs; one expert with the words that it was called for |
 | `POST /api/experts/map`, `POST /api/experts/weigh {group}` | make the map, prove a group: events `progress` (`read`, `of`), `weighed` (`result`), `end` |
-| `GET/PUT/DELETE /api/recipes[/{name}]`, `GET/PUT/DELETE /api/chats[/{id}]` | kept in the data folder |
+| `GET/PUT/DELETE /api/recipes[/{name}]`, `GET/PUT/DELETE /api/chats[/{id}]` | kept in the data folder. `PUT ...?seen=` with the `saved` that the page knows (0: a new name) writes only if nobody wrote since; else 412 |
 | the same for `/api/oddities` and `/api/records` | a kept oddity (question, both answers, what was changed, the shape of the model); the best score of a dare |
 
 The model lives in a process of its own, so that unload gives all its memory back. Before a load the server compares the need with what is
