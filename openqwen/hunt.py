@@ -52,6 +52,7 @@ ENOUGH = 16  # a row up to this length that takes the word away is taken at once
 PATIENCE = 2  # steps that may bring nothing
 LOUD = 4.0
 ROUNDS = 10
+LONGEST = 512  # tokens: the states between all layers are held for each place of a hunt, on Qwen4 0.7 GB for a place of this length
 NEAR = 0.8  # a word more alike than this is the same word, spelled wrong
 CARES = 3  # how often the hunt starts again to leave more alone
 PROVED = 24  # up to so many parts each one is put back once in a real run
@@ -111,6 +112,8 @@ def hunt(lab, messages, word, off, settings, emit, stop):
     if not any(c.isalnum() for c in word):
         raise HuntError("Choose a word of the answer that the model shall forget.")
     off = lab.check(off)
+    if timed := next((a for a in off if "@" in a), None):
+        raise HuntError(f"{timed} is at work only for a time. The hunt tries its parts on whole texts and knows no times: put it back first.")
     with lab.lock:
         Hunt(lab, messages, word, off, settings, emit, stop).go()
 
@@ -154,6 +157,8 @@ class Hunt:
         i = self.find(self.normal.ids, self.word)
         if self.stopped():
             return self.end(None, "stopped")
+        if (length := len(self.normal.prompt)) > LONGEST:
+            raise HuntError(f"This talk has {length} tokens. A hunt can hold {LONGEST}: ask in a new talk.")
         if i is None:
             raise HuntError(f"Asked again without thinking and without chance, the model does not say {self.word}. There is nothing to forget.")
         self.length = max(CHECKED, i + CHECKED // 2)
@@ -211,13 +216,20 @@ class Hunt:
             if (proved := self.prove(find)) is not None:
                 self.also = [f for f in finds if f is not find]
                 return self.end(proved, "found")
+            if self.stopped():  # what was found was asked for real: only the proof is missing
+                return self.end(find, "stopped")
         self.end(None, "stopped" if self.stopped() else "late" if self.late.is_set() else "nothing")
 
     def prove(self, find):
-        """Each part is put back once, with the question asked anew. A part that is not missed stays in the model."""
+        """Each part is put back once, with the question asked anew. A part that is not missed stays in the model.
+
+        When one stays, the others are asked again: that a part was needed was measured with this one off.
+        """
         parts, needed = list(find.parts), False
         if len(parts) <= PROVED:
-            for part in list(parts):
+            left = list(parts)
+            while left:
+                part = left.pop(0)
                 self.tell("proof", put_back=part.address, count=len(parts))
                 rest = [p for p in parts if p != part]
                 if not rest:
@@ -226,7 +238,7 @@ class Hunt:
                 if self.stopped():
                     return None
                 if self.missed(said) is None:
-                    parts = rest
+                    parts, left = rest, list(rest)
             needed = True
         said = self.ask(self.messages, parts, self.length)
         if self.stopped() or self.missed(said) is not None:
@@ -245,6 +257,7 @@ class Hunt:
         if reason == "found":
             self.tell("others", count=len(self.others))
             result["others"] = self.real_others(find.parts)
+            result["others_read"] = OTHER_LENGTH
             result["plain"] = self.plain(find.parts)
             result["also"] = [
                 {"set": self.addresses(f.parts), "after": f.said.text, "broken": [self.others[b][0] for b in f.broken]}
@@ -577,11 +590,12 @@ def sentence(result):
             chance = f"{100 * near['p']:.0f}%"
             verb = f"{to} to {chance}" if to else f"{word} down to {chance}"
             said += f" The nearest I came: {count} {'part' if count == 1 else 'parts'} changed brought {verb} at its hardest place."
+            said += " That is from the quick look, which can differ from a real answer."
         return said
     count = len(result["set"])
     parts = "one part" if count == 1 else f"{count} parts"
     what = f"the answer says {to}" if to else f"{word} is gone"
-    said = f"With {parts} changed, {what}."
+    said = f"With {parts} changed, {what}, asked without thinking and without chance."
     if not to and not result["ended"]:
         said += f" I read the first {result['checked']} tokens of the new answer."
     if reason == "stopped":

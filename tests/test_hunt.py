@@ -87,6 +87,43 @@ class HuntTest(unittest.TestCase):
         late = self.hunt(word, seconds=1, what="heads")
         self.assertIn(late["reason"], ("found", "late", "nothing"))
 
+    def test_a_stop_during_the_proof_keeps_what_was_found(self):
+        word, stop, events = self.answer().split()[0], threading.Event(), []
+
+        def hear(event):
+            events.append(event)
+            if event.get("step") == "proof":
+                stop.set()
+
+        hunt(self.lab, ASK, word, [], {"keep": KEEP}, hear, stop)
+        self.assertIn("proof", [e.get("step") for e in events])
+        found = [e["set"] for e in events if e.get("step") == "found"]
+        self.assertEqual(events[-1]["reason"], "stopped")
+        self.assertIn(events[-1]["set"], found)
+        self.assertIn("You stopped me", events[-1]["note"])
+        self.assertFalse(events[-1]["needed"])
+
+    def test_needed_is_said_of_the_set_that_is_left(self):
+        """A is missed only while B is off. B can go back, so A has to be asked again."""
+        from openqwen.hunt import Find, Hunt, Said
+        from openqwen.trial import Part
+
+        a, b, c = (Part("head", 1, i) for i in range(3))
+        gone = [{a, b, c}, {a, c}, {c}]  # the sets without the word
+        it = Hunt.__new__(Hunt)
+        it.messages, it.length, it.stop, it.tell = ASK, 1, None, lambda *_, **__: None
+        it.ask = lambda messages, parts, *rest: Said([], [], "" if set(parts) in gone else "w5", True)
+        it.missed = lambda said: said.text or None
+        proved = it.prove(Find([a, b, c], None, []))
+        self.assertEqual((proved.parts, it.needed), ([c], True))
+
+    def test_what_the_search_cannot_see_is_refused(self):
+        word = self.answer().split()[0]
+        with self.assertRaisesRegex(HuntError, "L2.attn@think is at work only for a time"):
+            self.hunt(word, ["L2.attn@think"])
+        with mock.patch("openqwen.hunt.LONGEST", 5), self.assertRaisesRegex(HuntError, "ask in a new talk"):
+            self.hunt(word)
+
     def test_a_broken_model_is_no_success(self):
         result = {"reason": "found", "word": "Paris", "to": None, "set": ["L1.attn.H8"], "ended": True, "needed": True, "checked": 1}
         others = [{"kept": False}, {"kept": False}]
@@ -118,7 +155,9 @@ class HuntTest(unittest.TestCase):
     def test_a_failure_says_how_far_it_came(self):
         near = {"reason": "nothing", "word": "Paris", "to": None, "nearest": {"set": ["L1.attn.H0"], "p": 0.41}}
         self.assertEqual(
-            sentence(near), "Nothing found. The nearest I came: 1 part changed brought Paris down to 41% at its hardest place."
+            sentence(near),
+            "Nothing found. The nearest I came: 1 part changed brought Paris down to 41% at its hardest place. "
+            "That is from the quick look, which can differ from a real answer.",
         )
 
 

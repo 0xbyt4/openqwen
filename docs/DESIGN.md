@@ -332,6 +332,10 @@ from these files without the model, so the map can be read while the model answe
 single part of the set can be put back. An answer counts as "still there" when the word that matters is in it, also in
 other words; for a question of the person's own only the same text counts. A word that is only spelled wrong ("Shakespear") does not count as gone.
 
+A set may hold what each part does only while the others are off. So when the proof puts one back for good, it asks for all the others again. The other
+questions are read up to 16 tokens (`others_read`): "the same" is said of these. A hunt refuses a switch with a time, because its quick look reads
+whole texts, and a talk of more than 512 tokens, because it holds the states between all layers for every place.
+
 The hunt asks without thinking and at temperature 0. It ends when the time is over, when nothing helps any more, or when it is stopped, and
 then says how near it came.
 ## States of one run in another
