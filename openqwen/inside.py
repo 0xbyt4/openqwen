@@ -9,6 +9,13 @@ from openqwen.readout import Readout
 LONGEST = 1024  # tokens read at once: more would need more memory than a look is worth
 
 
+class ReadError(ValueError):
+    """A look that cannot be made. The text is a sentence for the person."""
+
+
+TOO_LARGE = "The numbers inside the changed model grew too large to count with, so there is nothing to read. Switch something back on."
+
+
 @dataclass
 class Inside:
     """`changes(off)` gives the listeners that switch parts off, as pairs for `Points.listening`."""

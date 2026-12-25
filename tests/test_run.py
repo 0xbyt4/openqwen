@@ -187,6 +187,16 @@ class RunTest(unittest.TestCase):
             ids.append(mx.argmax(model(mx.array([ids]), cache=model.make_cache()).logits[0, -1]).item())
         self.assertEqual(pushed, ids[len(PROMPT) :])
 
+    def test_a_look_sees_the_pushed_model(self):
+        """What the last layer says at a word is what the answer said there, with switches and pushes at work."""
+        push = [{"layer": 2, "from": "w5 w6 w7", "to": "w50 w60", "strength": 2}]
+        events = self.run_(["L4.mlp"], push=push)
+        ids = PROMPT + self.said(events)
+        for i, word in enumerate(e for e in events if e["event"] == "token"):
+            last = self.lab.look(ids, len(PROMPT) + i, ["L4.mlp"], push)["layers"][-1]
+            self.assertEqual(last["rank_of_token"], 0)
+            self.assertAlmostEqual(last["p_of_token"], word["p"], places=4)
+
     def test_letters_of_several_tokens_come_whole(self):
         class Bytes:
             @staticmethod

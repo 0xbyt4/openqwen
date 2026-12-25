@@ -1,0 +1,46 @@
+[project]
+name = "openqwen"
+version = "0.1.0"
+description = "See inside an open language model while you talk to it, switch parts of it off, and compare what it says."
+readme = "README.md"
+requires-python = ">=3.12"
+# Exact versions: openqwen reaches into mlx-vlm's model classes, and "nothing off means not a bit differs" was proved with these.
+dependencies = [
+    "mlx==0.32.5",
+    "mlx-vlm==0.8.3",
+    "numpy==2.5.5",
+    "transformers==5.26.0",
+]
+
+[project.scripts]
+openqwen = "openqwen.__main__:main"
+
+[build-system]
+requires = ["uv_build>=0.13.5,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-root = ""
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+extend-exclude = ["*.md"]  # the columns in docs/DESIGN.md are set by hand
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "UP", "B", "C4", "SIM", "PIE", "PLE", "RUF"]
+ignore = [
+    "E501",    # the formatter breaks lines; a sentence for the person may be longer
+    "B905",    # zip() over rows that have one length by construction
+    "C408",    # dict(...) for the settings of a tiny model reads better
+    "RUF001",  # Chinese punctuation is in the texts on purpose
+    "RUF012",  # tests and the server hold plain tables in their classes
+    "RUF021",  # `a and b or c` is known to everybody here
+    "SIM108",  # an if with a word of explanation says more than a long line
+    "SIM117",  # a loop inside a loop of `with` shows what is on and what is asked
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["B023"]  # listeners made in a loop are used up in the same turn of it
+"openqwen/neurons.py" = ["B023"]  # the same: a scan reads one layer and is done with its listener

@@ -7,9 +7,14 @@ from pathlib import Path
 
 import mlx.core as mx
 
+from openqwen import places, tables
 from openqwen.points import Points
+from openqwen.push import Changed, pushes
 from openqwen.switches import Switches
+from openqwen.talk import Talk
+from openqwen.when import Clock
 
+FREED = 1 << 30  # bytes of freed memory that MLX may hold back for its next step. Without a limit it holds back many gigabytes
 TYPES = ("qwen3_5", "qwen3_5_moe", "qwen4_exp", "qwen4_moe")
 BUFFERS = ("layer_multipliers", "ngram_heads_offsets", "ngram_heads_vocab_sizes")
 
@@ -27,7 +32,10 @@ class Lab:
         self.tokenizer = tokenizer
         self.ends = ends  # the ids that end an answer
         self.points = Points(language_model)
+        self.talk = Talk(language_model, self.points)  # what was read and said, so that it is not done twice
         self.lock = threading.RLock()
+        self.prompts = []  # the last ones that ran (when.py)
+        self.beginnings = None  # how the chat template lets the model begin, found when it is first needed
 
     def anatomy(self):
         from openqwen import anatomy
@@ -39,8 +47,10 @@ class Lab:
         return Switches(off, self.points).texts
 
     def listeners(self, off):
-        """The switches as pairs for `points.listening(*pairs)`."""
-        return Switches(off, self.points).pairs
+        """The switches, or a `Changed` with pushes too, as pairs for `points.listening(*pairs)`."""
+        off, push = off if isinstance(off, Changed) else (off, [])
+        clock = Clock(self)
+        return clock.pairs(Switches(off, self.points, clock).pairs + pushes(self, push, clock))
 
     def run(self, messages, off, settings, emit, stop):
         from openqwen import run
@@ -53,17 +63,41 @@ class Lab:
 
         run.compare(self, messages, off, settings, emit, stop)
 
-    def look(self, tokens, position, off):
+    def damage(self, messages, off, settings, emit, stop, **what):
+        """Where the damage sits: healthy states given back to the changed model, one place after the other."""
+        from openqwen import patch
+
+        patch.damage(self, messages, off, settings, emit, stop, **what)
+
+    def heal(self, messages, off, settings, emit, stop, **where):
+        """A free answer of the changed model with healthy states at one place."""
+        from openqwen import patch
+
+        patch.heal(self, messages, off, settings, emit, stop, **where)
+
+    def transplant(self, giver, taker, settings, emit, stop, **what):
+        """The answer to one question with the inner state of another, layer after layer."""
+        from openqwen import patch
+
+        patch.transplant(self, giver, taker, settings, emit, stop, **what)
+
+    def look(self, tokens, position, off, push=()):
         from openqwen import lens
 
         with self.lock:
-            return lens.look(self, tokens, position, off)
+            return lens.look(self, tokens, position, Changed(off, list(push)))
 
-    def find(self, kind, **rest):
+    def find(self, kind, off=(), push=(), **rest):
         from openqwen import neurons
 
         with self.lock:
-            return neurons.find(self, kind, **rest)
+            return neurons.find(self, kind, off=Changed(off, list(push)), **rest)
+
+    def hunt(self, messages, word, off, settings, emit, stop):
+        """The fewest parts whose removal takes a word out of the answer: see openqwen.hunt."""
+        from openqwen import hunt
+
+        hunt.hunt(self, messages, word, off, settings, emit, stop)
 
     def map_experts(self, folder, emit, stop):
         """Read the texts of the map of the experts and keep the calls in `folder`: see atlas.py."""
@@ -85,6 +119,24 @@ class Lab:
         with self.lock:
             return neurons.describe(self, address)
 
+    def gaze(self, tokens, position, **rest):
+        from openqwen import gaze
+
+        with self.lock:
+            return gaze.gaze(self, tokens, position, **rest)
+
+    def mattered(self, tokens, position, **rest):
+        from openqwen import gaze
+
+        with self.lock:
+            return gaze.mattered(self, tokens, position, **rest)
+
+    def habits(self):
+        from openqwen import habits
+
+        with self.lock:
+            return habits.habits(self)
+
 
 def load(folder):
     """Load the model in `folder` onto MLX's default device."""
@@ -94,14 +146,15 @@ def load(folder):
     folder = Path(folder).expanduser()
     config = _config(folder)
     try:
-        with _mlx_lm_layout():
+        with _mlx_lm_layout(), tables.on_disk(folder, config):
             whole = load_model(folder, lazy=True)
         tokenizer = AutoTokenizer.from_pretrained(folder, local_files_only=True, trust_remote_code=False)
     except (OSError, ValueError, KeyError, TypeError, RuntimeError) as error:
-        raise LoadError(f"{folder.name} could not be loaded: {str(error).strip().split(chr(10))[0]}") from error
+        raise LoadError(f"{places.name(folder)} could not be loaded: {str(error).strip().split(chr(10))[0]}") from error
     if not tokenizer.chat_template:
-        raise LoadError(f"{folder.name} has no chat template, so it cannot hold a conversation.")
+        raise LoadError(f"{places.name(folder)} has no chat template, so it cannot hold a conversation.")
     model = whole.language_model
+    mx.set_cache_limit(FREED)
     if mx.default_device() == mx.gpu:  # as mlx-vlm does while it answers: the weights stay where the GPU reaches them
         mx.set_wired_limit(mx.device_info()["max_recommended_working_set_size"])
     mx.eval(model.parameters())  # the picture part was never read from the disk and goes away with `whole`
@@ -112,20 +165,20 @@ def _config(folder):
     try:
         config = json.loads((folder / "config.json").read_text())
     except (OSError, ValueError) as error:
-        raise LoadError(f"{folder.name} is not a model folder: it has no readable config.json.") from error
+        raise LoadError(f"{places.name(folder)} is not a model folder: it has no readable config.json.") from error
     kind = config.get("model_type")
     if kind not in TYPES:
-        raise LoadError(f"openqwen cannot open a model of the type {kind}. It knows {', '.join(TYPES)}.")
+        raise LoadError(
+            f"openqwen cannot open a model of the type {kind}. It opens Qwen3.5 and Qwen4 ({', '.join(TYPES)})."
+        )
     if not any(folder.glob("*.safetensors")):
-        raise LoadError(f"{folder.name} has a config.json but no weights (*.safetensors).")
-    index = folder / "model.safetensors.index.json"
-    if index.exists() and not (config.get("text_config") or {}).get("ple_storage"):
-        names = json.loads(index.read_text()).get("weight_map", {})
-        if any(name.startswith("model.layers.") and ".ngram_embedding." in name for name in names):
-            raise LoadError(
-                f"{folder.name} keeps its n-gram tables inside the weight files. openqwen reads them from the disk while "
-                "the model runs and needs a ple-store.json that says where they are."
-            )
+        raise LoadError(f"{places.name(folder)} has a config.json but no weights (*.safetensors).")
+    if problem := places.broken(folder):
+        raise LoadError(problem)
+    try:
+        tables.manifest(folder, config)
+    except tables.TableError as error:
+        raise LoadError(str(error)) from error
     return config
 
 
@@ -152,7 +205,8 @@ def _mlx_lm_layout():
     from mlx_vlm.models.qwen4_exp import ple_storage
     from mlx_vlm.models.qwen4_exp.qwen4_exp import Model
 
-    ple_storage._QUANTIZATION_LAYOUTS.setdefault((4, 64, "affine"), ple_storage._AFFINE_TENSORS)
+    for bits in (2, 3, 4, 5, 6, 8):  # mlx-lm's groups of 64: the library's reader can do them, its list names only 32
+        ple_storage._QUANTIZATION_LAYOUTS.setdefault((bits, 64, "affine"), ple_storage._AFFINE_TENSORS)
     library = Model.sanitize
 
     def sanitize(model, weights):

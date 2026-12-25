@@ -221,7 +221,7 @@ class Lab:
     def _events(self, messages: list[dict], off: list[str], settings: dict, stop: threading.Event) -> Iterator[dict]:
         pushed = [f"push {p['layer']} {p['to']}" for p in settings.get("push", [])]
         self.check(off)
-        prompt = [number(w) for m in messages for w in m["content"].split()]
+        prompt = [number(w) for m in messages for w in re.findall(r"\S+\s*", m["content"])]
         yield {"event": "start", "prompt_tokens": len(prompt), "ids": prompt}
         began, count, reason = time.monotonic(), 0, "stop"
         thought = [(w + " ", 0.8) for w in ("The", "question", "is", "short.", "I", "look", "it", "up", "in", "my", "list.")]
@@ -239,7 +239,7 @@ class Lab:
             count += 1
         yield {"event": "end", "reason": reason, "seconds": time.monotonic() - began, "tokens": count}
 
-    def look(self, tokens: list[int], position: int, off: list[str]) -> dict:
+    def look(self, tokens: list[int], position: int, off: list[str], push: list[dict]) -> dict:
         self.check(off)
         count, rows = len(self.tree["layers"]), []
         said = NAMES.get(tokens[position], "?")
@@ -255,7 +255,7 @@ class Lab:
             )
         return {"token": said, "layers": rows}
 
-    def find(self, kind: str, off: list[str], limit: int, **about: object) -> dict:
+    def find(self, kind: str, off: list[str], push: list[dict], limit: int, **about: object) -> dict:
         self.check(off)
         chance = random.Random(repr((kind, sorted(about.items()))))
         text = " ".join(about["words"]) if kind == "words" else str(about["text"])
@@ -268,6 +268,79 @@ class Lab:
             address = f"L{row['n']}.{expert}N{chance.randrange(row['expert_neurons'] or row['neurons'])}"
             found.append({"address": address, "value": 24 * 0.96**k, "token": places[at], "where": at})
         return {"neurons": found, "scanned": self.tree["neurons_total"], "note": "Drawn by lot: this is a stand-in."}
+
+    def hunt(
+        self, messages: list[dict], word: str, off: list[str], settings: dict, emit: Callable, stop: threading.Event
+    ) -> None:
+        """The way of a hunt with invented numbers, so that the page has something to show."""
+        self.check(off)
+        said = "".join(text for text, _ in self.words(messages, off, []))
+        if word.lower() not in said.lower():
+            raise AddressError(f"Asked again from the start, the model does not say {word}. There is nothing to forget.")
+        chance, last, runs = random.Random(word), len(self.tree["layers"]), 0
+        kind = {"heads": "attn.H{}", "experts": "E{}"}.get(settings["what"], "E7.N{}" if self.tree["layers"][0]["experts"] else "N{}")
+        parts = [f"L{n}." + kind.format(chance.randrange(4)) for n in sorted(chance.sample(range(1, last + 1), 3))]
+        emit({"event": "hunt", "step": "start", "runs": 0, "word": word, "to": settings["to"], "answer": said, "what": settings["what"]})
+        for count, p in [(0, 0.97), (1, 0.71), (4, 0.18), (3, 0.24)]:
+            for n in range(last, 0, -1):
+                if stop.is_set():
+                    break
+                time.sleep(PAUSE)
+                emit({"event": "hunt", "step": "back", "runs": runs, "layer": n, "count": count, "careful": 0})
+            runs += 40
+            about = {"count": count, "set": parts[:count], "p": p, "says": "teapot", "met": p < 0.3, "careful": 0}
+            emit({"event": "hunt", "step": "try", "runs": runs, **about})
+        note = "This is a stand-in: nothing was hunted, and the numbers are invented."
+        end = {"event": "hunted", "word": word, "to": settings["to"], "before": said, "runs": runs, "seconds": 1.0, "note": note}
+        if stop.is_set():
+            emit({**end, "reason": "stopped"})
+            return
+        after = "".join(text for text, _ in self.words(messages, parts, []))
+        after = re.sub(re.escape(word), settings["to"] or "teapot", after, flags=re.IGNORECASE)
+        other = {"question": "What do bees make?", "before": "Honey", "after": "Honey", "same": True, "kept": True}
+        others = [other, {"question": "What is 7 plus 5?", "before": "12", "after": "teapot", "same": False, "kept": False}]
+        found = {"set": parts, "after": after, "ended": True, "checked": 12, "needed": True, "others": others}
+        emit({**end, "reason": "found", **found, "plain": {"places": 300, "flips": 4, "moved": 0.01}, "also": []})
+
+    def gaze(self, tokens: list[int], position: int, off: list[str], layer: int | None, head: int | None, texts: bool, **_: object) -> dict:
+        self.check(off)
+        linear = layer is not None and self.tree["layers"][layer - 1]["attention"] == "linear"
+        chance = random.Random(repr((tokens[position], layer, head)))
+        looked = [chance.random() ** 9 * (-1 if linear and chance.random() < 0.3 else 1) for _ in range(position)]
+        looked[0] += 0.4 * sum(map(abs, looked))
+        whole = sum(map(abs, looked))
+        words = [NAMES.get(t, "?") for t in tokens]
+        full = sum(row["attention"] == "full" for row in self.tree["layers"])
+        answer = {"at": position - 1, "said": words[position], "layer": layer, "head": head, "check": 0.0}
+        answer |= {"looked": [x / whole for x in looked], "fetched": [chance.random() ** 6 for _ in looked], "note": "Drawn by lot: this is a stand-in."}
+        if texts:
+            answer |= {"texts": words, "kinds": "f" + "".join("w" if re.search(r"\w", w) else "m" for w in words[1:])}
+        if layer is None:
+            return answer | {"kind": "all", "full": full, "linear": len(self.tree["layers"]) - full}
+        count = self.tree["layers"][layer - 1]["heads"]
+        heads = [{"head": h, "top": chance.randrange(position), "share": chance.random(), "part": 1 / count} for h in range(count)]
+        gone = [[position // 3, position // 2]] if position > 60 and not linear else []
+        for p in range(*(gone[0] if gone else (0, 0))):
+            answer["looked"][p] = answer["fetched"][p] = 0.0
+        heads = [row | {"off": f"L{layer}.attn.H{row['head']}" in off} for row in heads]
+        return answer | {"kind": "linear" if linear else "full", "left_out": gone, "heads": heads, "sum": 0.1}
+
+    def mattered(self, tokens: list[int], position: int, off: list[str], places: list[int] | None = None, **about: object) -> dict:
+        self.check(off)
+        chance = random.Random(tokens[position])
+        places = places or chance.sample(range(position), min(12, position))
+        rows = [{"place": p, "p": chance.random() * 0.8, "moved": chance.random() ** 3, "lot": k > 8} for k, p in enumerate(places)]
+        about = {key: about.get(key) for key in ("layer", "head")}
+        return about | {"p": 0.8, "rows": rows, "places": position, "without": 0.5, "note": "Drawn by lot: this is a stand-in."}
+
+    def habits(self) -> dict:
+        chance, names = random.Random(5), ["first", "itself", "before", "back 2", "after", "same", "marks"]
+        rows = [chance.choice(self.tree["layers"]) for _ in range(24)]
+        found = [
+            {"layer": row["n"], "head": chance.randrange(row["heads"]), "habit": names[k % 7], "share": 0.95 - k / 50, "low": 0.4, "high": 1.0, "even": 0.02}
+            for k, row in enumerate(rows)
+        ]
+        return {"heads": found, "asked": sum(row["heads"] for row in self.tree["layers"]), "texts": 3, "drawn": 2, "note": "Drawn by lot: this is a stand-in."}
 
     def map_experts(self, folder: str, emit: Callable, stop: threading.Event) -> None:
         """A map drawn by lot, in which some experts like one kind of text or word."""

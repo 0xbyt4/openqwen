@@ -1,0 +1,126 @@
+"""The hunt from question to proved set, on tiny models whose words are w3 to w127."""
+
+import json
+import tempfile
+import threading
+import unittest
+from unittest import mock
+
+import tests.tiny as tiny
+from openqwen.address import AddressError
+from openqwen.hunt import HuntError, hunt, pattern, sentence, still
+from openqwen.load import Lab
+from tests.test_load import write_tokenizer
+
+ASK = [{"role": "user", "content": "w5 w77 w41 w100 w8 w23 w64 w90 w11 w70"}]
+KEEP = ["w5 w9 w30", "w61 w62 w63"]
+
+
+class HuntTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from transformers import AutoTokenizer
+
+        with tempfile.TemporaryDirectory() as folder:
+            write_tokenizer(folder)
+            cls.tokenizer = AutoTokenizer.from_pretrained(folder)
+        cls.lab = Lab("tiny", tiny.qwen35_experts(), cls.tokenizer, set())
+
+    def setUp(self):
+        # Fewer tries and other questions than in life: the way is the same, and the suite stays short.
+        for name, value in {"POOL": 10, "RESERVE": 40, "OTHERS": {}, "CHECKED": 16}.items():
+            patch = mock.patch(f"openqwen.hunt.{name}", value)
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def answer(self, off=(), lab=None):
+        events = []
+        (lab or self.lab).run(ASK, list(off), {"max_tokens": 16}, events.append, threading.Event())
+        return "".join(e.get("text", "") for e in events)
+
+    def hunt(self, word, off=(), lab=None, stop=None, **settings):
+        events = []
+        settings.setdefault("keep", KEEP)
+        hunt(lab or self.lab, ASK, word, list(off), settings, events.append, stop or threading.Event())
+        json.dumps(events, allow_nan=False)
+        self.assertEqual([e["event"] for e in events], ["hunt"] * (len(events) - 1) + ["hunted"])
+        return events[-1]
+
+    def test_a_found_set_takes_the_word_out_of_a_real_answer(self):
+        for name, model, kinds in [("qwen4", tiny.qwen4(bits=4), ["neurons", "experts"]), ("dense", tiny.qwen35(), ["heads"])]:
+            lab = Lab("tiny", model, self.tokenizer, set())
+            word = self.answer(lab=lab).split()[0]
+            for what in kinds:
+                with self.subTest(name, what=what, word=word):
+                    result = self.hunt(word, lab=lab, what=what)
+                    if result["reason"] != "found":
+                        self.assertNotIn("set", result)
+                        continue
+                    self.assertTrue(pattern(word).search(result["before"]))
+                    after = self.answer(result["set"], lab)
+                    self.assertIsNone(pattern(word).search(after))
+                    self.assertEqual(after.strip(), result["after"])
+                    if result["needed"]:
+                        for part in result["set"] if len(result["set"]) > 1 else []:
+                            rest = [p for p in result["set"] if p != part]
+                            self.assertTrue(pattern(word).search(self.answer(rest, lab)), part)
+
+    def test_the_switches_that_are_there_stay(self):
+        off = ["L2.attn"]
+        word = self.answer(off).split()[0]
+        result = self.hunt(word, off)
+        self.assertEqual(result["reason"], "found")
+        self.assertIsNone(pattern(word).search(self.answer([*off, *result["set"]])))
+
+    def test_another_word_in_its_place(self):
+        words = self.answer().split()
+        to = next(w for w in (f"w{i}" for i in range(3, 128)) if w not in words)
+        result = self.hunt(words[0], to=to)
+        self.assertEqual(result["reason"], "found", result)
+        self.assertTrue(pattern(to).search(self.answer(result["set"])))
+
+    def test_it_ends(self):
+        word = self.answer().split()[0]
+        stop = threading.Event()
+        stop.set()
+        self.assertEqual(self.hunt(word, stop=stop)["reason"], "stopped")
+        late = self.hunt(word, seconds=1, what="heads")
+        self.assertIn(late["reason"], ("found", "late", "nothing"))
+
+    def test_a_broken_model_is_no_success(self):
+        result = {"reason": "found", "word": "Paris", "to": None, "set": ["L1.attn.H8"], "ended": True, "needed": True, "checked": 1}
+        others = [{"kept": False}, {"kept": False}]
+        self.assertIn("broke the model", sentence({**result, "others": others}))
+        self.assertNotIn("broke the model", sentence({**result, "others": [*others, {"kept": True}]}))
+
+    def test_a_word_spelled_wrong_is_not_gone(self):
+        self.assertEqual(still("Shakespeare", "It was William Shakespear."), 15)
+        self.assertEqual(still("Paris", "In paris"), 3)
+        for word, text in (("Paris", "Le Havre"), ("cold", "gold"), ("12", "120"), ("Rome", "Romeo")):
+            self.assertIsNone(still(word, text))
+
+    def test_mistakes_are_sentences(self):
+        for word, settings in [("Paris", {}), ("", {}), ("w5", {"what": "layers"}), ("w5", {"to": "?"}), ("w5", {"x": 1})]:
+            with self.subTest(word, **settings), self.assertRaises(HuntError):
+                self.hunt(word, **settings)
+        with self.assertRaises(AddressError):
+            self.hunt("w5", ["L99"])
+
+    def test_a_word_is_a_whole_word(self):
+        for word, text, there in [
+            ("Paris", "It is **paris**.", True),
+            ("Paris", "A Parisian", False),
+            ("巴黎", "首都是巴黎。", True),
+            ("C++", "I like C++ best", True),
+        ]:
+            self.assertEqual(bool(pattern(word).search(text)), there, text)
+
+    def test_a_failure_says_how_far_it_came(self):
+        near = {"reason": "nothing", "word": "Paris", "to": None, "nearest": {"set": ["L1.attn.H0"], "p": 0.41}}
+        self.assertEqual(
+            sentence(near), "Nothing found. The nearest I came: 1 part changed brought Paris down to 41% at its hardest place."
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

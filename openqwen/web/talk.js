@@ -7,6 +7,17 @@ export function partedAt(a, b) {
   return a.length === b.length ? null : n;
 }
 
+/** The same for two finished sides. A side that was broken off (by the person, or because its numbers overflowed) says nothing
+ *  about the words that it did not come to. */
+export function differAt(normal, changed) {
+  const at = partedAt(normal.tokens, changed.tokens);
+  const short = [normal, changed].filter((side) => side.tokens.length === at);
+  return short.some((side) => side.end === "stopped" || side.end === "error") ? null : at;
+}
+
+/** The first letters of a text, with none cut in half. */
+export const cut = (text, most) => Array.from(text).slice(0, most).join("");
+
 export const textOf = (side) => (side?.tokens ?? []).filter((t) => !t.thinking).map((t) => t.text).join("");
 
 export const percent = (p) => (p >= 0.995 ? "over 99%" : p < 0.01 ? "under 1%" : `${Math.round(p * 100)}%`);
@@ -17,9 +28,9 @@ const quote = (text) => `“${text.trim() || (text.includes("\n") ? "a new line"
 export function verdict(turn) {
   const a = turn.normal?.tokens, b = turn.changed?.tokens;
   if (!a || !b || !turn.normal.end || !turn.changed.end) return "";
-  const at = partedAt(a, b);
+  const at = differAt(turn.normal, turn.changed), ends = [turn.normal.end, turn.changed.end];
   const moved = Math.max(0, ...b.map((t) => t.shift ?? 0));
-  if (at === null) return `The same, word for word.${moved > 0 ? ` But underneath, up to ${percent(moved)} of the chances moved.` : ""}`;
+  if (at === null) return `The same, word for word${ends.includes("error") ? ", until the numbers grew too large" : ends.includes("stopped") ? ", as far as both went" : ""}.${moved > 0 ? ` But underneath, up to ${percent(moved)} of the chances moved.` : ""}`;
   const start = at === 0 ? "Different from the first word" : `The same for ${at} ${at === 1 ? "token" : "tokens"}`;
   if (!b[at]) return `${start}, then the changed model stopped.`;
   if (!a[at]) return `${start}, then the changed model went on where the normal one stopped.`;
@@ -32,7 +43,7 @@ export function verdict(turn) {
  *  the changed answer where there is one. */
 export function messagesFor(turns, question, goesOn) {
   const before = goesOn
-    ? turns.flatMap((t) => {
+    ? turns.filter((t) => !t.error).flatMap((t) => {
         const said = textOf(t.changed ?? t.normal);
         return said ? [{ role: "user", content: t.question }, { role: "assistant", content: said }] : [];
       })
@@ -62,9 +73,9 @@ export function foreign(text) {
 /** A first name for an oddity. The person can change it. */
 export function nameFor(turn) {
   const a = turn.normal?.tokens ?? [], b = turn.changed?.tokens ?? [];
-  const at = partedAt(a, b);
+  const at = turn.normal && turn.changed ? differAt(turn.normal, turn.changed) : null;
   if (loops(textOf(turn.changed))) return "A stuck record";
-  if (turn.normal && at !== null && a[at]?.text.trim() && b[at]?.text.trim()) return `${a[at].text.trim()} became ${b[at].text.trim()}`.slice(0, 60);
+  if (turn.normal && at !== null && a[at]?.text.trim() && b[at]?.text.trim()) return cut(`${a[at].text.trim()} became ${b[at].text.trim()}`, 60);
   const rest = at === null ? "" : b.slice(at).filter((t) => !t.thinking).map((t) => t.text).join("");
-  return (rest.trim() || textOf(turn.changed ?? turn.normal)).trim().split(/\s+/).slice(0, 6).join(" ").slice(0, 60) || "Silence";
+  return cut((rest.trim() || textOf(turn.changed ?? turn.normal)).trim().split(/\s+/).slice(0, 6).join(" "), 60) || "Silence";
 }
