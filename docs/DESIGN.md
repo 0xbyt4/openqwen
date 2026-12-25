@@ -318,9 +318,12 @@ from these files without the model, so the map can be read while the model answe
 5. **Prove**. All that the page claims comes from real runs at temperature 0: the new answer, each part put back once (a part that is not missed stays
    in the model), the other questions. Only the number about plain text comes from one pass over the ordinary text.
 
-"The fewest I found" is all that can be said: to prove that no smaller set exists one would have to try all of them. What is shown is that no
-single part of the set can be put back. An answer counts as "still there" when the word that matters is in it, also in
+"The fewest I found" is all that can be said: to prove that no smaller set exists one would have to try all of them. What is shown, for sets
+of up to 24 parts, is that no single part can be put back; the note under a larger set says that this was not tried. An answer counts as "still there" when the word that matters is in it, also in
 other words; for a question of the person's own only the same text counts. A word that is only spelled wrong ("Shakespear") does not count as gone.
+
+The quick look and the talk are not the same run: the talk rounds in 16 bits, and on Qwen4 one set was seen to give another result among others in a
+batch than alone (`tools/prove_batch.py` looks for the cause). So the quick look only chooses, and a set that fails in the talk goes back into the search.
 
 The hunt asks without thinking and at temperature 0. It ends when the time is over, when nothing helps any more, or when it is stopped, and
 then says how near it came.
