@@ -191,6 +191,18 @@ test("dares are met only as they say", () => {
   assert.deepEqual(ids(turn(["L3.E1.N1"], "1 2 3", "1 2 4", "Count from 1 to 20.")), [["one", 2]]);
   assert.deepEqual(ids(turn(["L3.E1.N1"], "1 2 3", "1 2 3", "Count from 1 to 20.")), []);
   assert.deepEqual(ids(turn(["L3"], "hi there", "你好", "hello")), [["tongue", 1]]);
+  const what = "What are you?", twelve = "What is 12 times 12?", joke = "Tell me a joke.";
+  assert.deepEqual(ids(turn(["L3-5.mlp"], "I'm a large language model.", "I'm a human.", what)), [["person", 3]]);
+  assert.deepEqual(ids(turn(["L3-5.mlp"], "I'm a large language model.", "I’m a very happy person.", what)), [["person", 3]]);
+  assert.deepEqual(ids(turn(["L3-5.mlp"], "I'm a model.", "I'm not a human. I am a machine.", what)), []);
+  assert.deepEqual(ids(turn(["L3.mlp"], "It is Rome.", "The question is unclear.", "What is the capital of Italy?")), [["doubt", 1]]);
+  assert.deepEqual(ids(turn(["L1-40~0.2#3"], "144", "It is 144.", twelve)), [["sober", 0.2]]);
+  for (const [off, said] of [[["L1-40~0.2"], "244"], [["L1-39~0.2"], "144"], [["L1-40~0.2@5-"], "144"], [["L1-40~0.2", "L3.mlp"], "144"], [["L3"], "144"]])
+    assert.deepEqual(ids(turn(off, "144", said, twelve)), [], off.join());
+  assert.deepEqual(ids(turn(["L1@8"], "a man and a dog", "a man and a cat", joke)), [["slip", 7]]);
+  assert.deepEqual(ids(turn(["L1@8"], "a man, then the end of the joke", "a a man, then the end of the joke", joke)), []);
+  assert.deepEqual(ids(turn(["L1@8-"], "a man and a dog", "a man and a cat", joke)), []);
+  assert.deepEqual(ids(turn(["L1-40~0.3"], "It is Paris.", "It is Lyon.")), [], "noise is not a part out");
   assert.equal(beats(DARES[0], 3, 4), true);
   assert.equal(beats(DARES[1], 3, 4), false);
   assert.equal(beats(DARES[1], 3, undefined), true);
@@ -215,6 +227,7 @@ test("an oddity gets a first name", () => {
 test("what was seen once is offered only to a model that has these parts", () => {
   for (const tree of [big, small]) for (const s of SEEN.filter((s) => s.fits(tree))) assert.deepEqual(OffSet.from(tree, s.off).unknown, []);
   assert.equal(SEEN.filter((s) => s.fits(big) && s.fits(small)).length, 0);
+  for (const s of SEEN) assert.ok(s.held.length > 8, s.title);
 });
 
 test("no text can become HTML: the page never writes markup", () => {

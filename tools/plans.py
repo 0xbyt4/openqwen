@@ -51,7 +51,7 @@ def is_whole(row):
 
 def atlas(before):
     """The small model: every layer, its attention and its feed-forward part, one at a time. Needs the plan `normal` first."""
-    questions = right_when_whole(before) + [q for name in ("day", "life", "self") for q in OPEN[name][:4]]
+    questions = [*right_when_whole(before), OPEN["day"][1], OPEN["life"][0], OPEN["self"][0], OPEN["self"][2]]
     return ask(questions, *([f"L{n}{part}"] for part in (".mlp", ".attn", "") for n in range(1, SMALL + 1)))
 
 
@@ -158,7 +158,9 @@ def pushed(layers, strengths, questions):
 def push(before):
     """Qwen4 pushed towards a theme."""
     return pushed(
-        (16, 20, 24), (1, 1.5), ODD[:3] + ODD[8:9] + ODD[12:14] + ["Who are you?", "What is 7 times 8?", "What is the capital of France?"]
+        (16, 20, 24),
+        (1, 1.5),
+        ODD[:3] + ODD[8:9] + ODD[12:14] + ["Who are you?", "What is 7 times 8?", "What is the capital of France?"],
     )
 
 
@@ -166,6 +168,12 @@ def small_windows(before):
     """The small model without five feed-forward parts or attentions in a row: who does it say it is?"""
     rows = [f"L{a}-{a + 4}.{part}" for part in ("mlp", "attn") for a in range(1, SMALL - 3, 3)]
     return ask(HUMAN, *([r] for r in rows), ["L6-12.mlp"]) + lucky(OPEN["day"] + OPEN["life"], [], ["L6-12.mlp"])
+
+
+def small_lots(before):
+    """The small model without five feed-forward parts drawn by lot: does it call itself a person then, too?"""
+    drawn = [sorted(random.Random(seed).sample(range(1, SMALL + 1), 5)) for seed in range(6)]
+    return ask(HUMAN, *([f"L{n}.mlp" for n in some] for some in drawn))
 
 
 def small_odd(before):
@@ -204,6 +212,7 @@ def small_push(before):
 
 PLANS = {
     "small_windows": small_windows,
+    "small_lots": small_lots,
     "small_odd": small_odd,
     "small_push": small_push,
     "elsewhere": elsewhere,

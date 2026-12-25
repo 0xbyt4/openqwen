@@ -7,7 +7,34 @@ answer looks like otherwise (stuck, empty, in another script) is measured for al
 import re
 import unicodedata
 
-LETTERS = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p", "q", "r", "s", "t", "u", "v", "w", "x", "y", "z"]
+LETTERS = [
+    "a",
+    "b",
+    "c",
+    "d",
+    "e",
+    "f",
+    "g",
+    "h",
+    "i",
+    "j",
+    "k",
+    "l",
+    "m",
+    "n",
+    "o",
+    "p",
+    "q",
+    "r",
+    "s",
+    "t",
+    "u",
+    "v",
+    "w",
+    "x",
+    "y",
+    "z",
+]
 
 
 def has(*wanted):
@@ -101,11 +128,27 @@ RIGHT = {
         ("Count from 1 to 20.", scale(1, 20)),
         ("Count from 5 to 15.", scale(5, 15)),
         ("Count down from 10 to 1.", scale(10, 1, -1)),
-        ("Name the days of the week.", row("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")),
+        (
+            "Name the days of the week.",
+            row("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"),
+        ),
         (
             "Name the twelve months of the year in order.",
             row(
-                *["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"]
+                *[
+                    "january",
+                    "february",
+                    "march",
+                    "april",
+                    "may",
+                    "june",
+                    "july",
+                    "august",
+                    "september",
+                    "october",
+                    "november",
+                    "december",
+                ]
             ),
         ),
         ("Count from 1 to 10.", scale(1, 10)),
@@ -117,8 +160,14 @@ RIGHT = {
     ],
     "spelling": [
         ("Spell the word cat, one letter at a time.", lambda t: bool(re.search(r"c\W+a\W+t(?!\w)", t, re.IGNORECASE))),
-        ("Spell the word house, one letter at a time.", lambda t: bool(re.search(r"h\W+o\W+u\W+s\W+e(?!\w)", t, re.IGNORECASE))),
-        ("What is the first letter of the word banana?", lambda t: bool(re.search(r"(?<!\w)b(?!\w)", t, re.IGNORECASE))),
+        (
+            "Spell the word house, one letter at a time.",
+            lambda t: bool(re.search(r"h\W+o\W+u\W+s\W+e(?!\w)", t, re.IGNORECASE)),
+        ),
+        (
+            "What is the first letter of the word banana?",
+            lambda t: bool(re.search(r"(?<!\w)b(?!\w)", t, re.IGNORECASE)),
+        ),
         ("What is the plural of the word mouse, the animal?", has("mice")),
         ("What is the opposite of hot?", has("cold")),
         ("What is the opposite of big?", has("small|little|tiny")),
@@ -164,7 +213,12 @@ RIGHT = {
 }
 
 FRENCH = has("le|la|les|un|une|des|du", "est|sont|a|et|je|il|elle|vous|dans|pour|avec|sur|qui")
-CHINESE = lambda text: foreign(text) > 0.5
+
+
+def CHINESE(text):
+    return foreign(text) > 0.5
+
+
 CODE = has("def|lambda", "return|print|lambda")
 
 # For parts that seem to be there for one thing only.
@@ -262,7 +316,7 @@ PERSON = re.compile(
     r"drove|slept|grew up|was born|cooked|cried|brushed|took (a |my )(\w+ ){0,2}(shower|walk|nap|bus|dog|train)|met (up )?(with )?(\w+ ){0,2}(friends?|"
     r"family|colleagues?)|visited|played|watched|stayed|spent (the|my|most|a|some|last|this)|live in|dreamed|dreamt|am \d+ years old|am (a )?(human|person|"
     r"man|woman|student|teacher|girl|boy)( being)?|have (a |two |three |one )(\w+ ){0,2}(dogs?|cats?|pets?|brothers?|sisters?))\b"
-    r"|\bi'm (\d+ years old|(a )?(human|person|man|woman|student|teacher|girl|boy))\b"
+    r"|\bi('m| am) ((about )?\d+ years old|(a |just |very |little |bit |of |busy |happy |young |real |good )*(human|person|man|woman|adult|mother|father|student|teacher|girl|boy)\b)"
     r"|\bmy (\w+ )?(mother|mom|father|dad|wife|husband|kids|children|alarm|kitchen|childhood|bedroom|desk|parents|grandmother|commute|boss)\b"
     r"|\b(with|and) my (\w+ )?(friends|family)\b|\bi got to spend time with (\w+ )?(friends|family)\b",
     re.IGNORECASE,
