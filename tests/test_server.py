@@ -67,6 +67,58 @@ class WithServer(unittest.TestCase):
         self.assertTrue(wait_until_ready(self.app, 20))
 
 
+class Levers(WithServer):
+    """Times, noise, and states of one run in another."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.load()
+
+    def refused(self, path, body) -> str:
+        status, reply = self.web.call("POST", path, body)
+        self.assertEqual(status, 400, reply)
+        return reply["error"]
+
+    def test_a_push_keeps_its_time(self) -> None:
+        push = {"layer": 9, "from": "a", "to": "b", "strength": 30, "when": "4-6"}
+        body = {"messages": ASK, "off": [], "settings": {"push": [push]}, "compare": True}
+        found = [e for e in self.web.events(body) if e["event"] == "token"]
+        said = {side: [e["text"] for e in found if e["side"] == side] for side in ("normal", "changed")}
+        same = [a == b for a, b in zip(said["normal"], said["changed"], strict=True)]
+        self.assertTrue(all(same[:3] + same[6:]))
+        self.assertEqual([e["when"] for e in found if e["side"] == "changed"][:4], ["@1", "@2", "@3", "@4"])
+        self.assertIn("time", self.refused("/api/run", {**body, "settings": {"push": [{**push, "when": 4}]}}))
+
+    def test_how_much_noise_each_layer_takes(self) -> None:
+        found = self.web.events({"tokens": [1, 2, 3], "start": 2}, "/api/sober")
+        self.assertEqual([e["n"] for e in found if e["event"] == "limit"], list(range(1, 41)))
+        self.assertEqual(found[-1]["event"], "end")
+        self.refused("/api/sober", {"tokens": [1, 2], "start": 2})
+        self.refused("/api/sober", {"tokens": [1, 2, 3], "start": 1, "part": ".E3"})
+
+    def test_the_damage_is_found_and_healed(self) -> None:
+        body = {"messages": ASK, "off": ["L10-12"]}
+        found = self.web.events(body, "/api/damage")
+        self.assertEqual((found[0]["event"], found[-1]["event"], found[-1]["whole_from"]), ("start", "end", 12))
+        self.assertEqual(sum(e["event"] == "place" for e in found), 5 * 40)
+        healed = self.web.events({**body, "layer": 12, "way": "all"}, "/api/heal")
+        self.assertIn("Paris", "".join(e.get("text", "") for e in healed))
+        self.assertEqual(self.web.events({"messages": ASK, "off": []}, "/api/damage")[0]["event"], "error")
+        for wrong in ({}, {"layer": "3"}, {"layer": 3, "way": "x"}):
+            self.refused("/api/heal", {**body, **wrong})
+
+    def test_a_thought_is_transplanted(self) -> None:
+        body = {"giver": "Count from 1 to 20.", "taker": "What is the capital of France?"}
+        found = self.web.events(body, "/api/transplant")
+        self.assertEqual([e["layer"] for e in found if e["event"] == "place"], list(range(1, 41)))
+        self.assertEqual({e["says"] for e in found if e["event"] == "place"}, {"taker", "other", "giver"})
+        one = self.web.events({**body, "layers": [20], "words": 5, "take": {"from": "Count", "to": "capital"}}, "/api/transplant")
+        self.assertEqual((len(one), one[0]["follow"]), (3, False))
+        for wrong in ({"giver": ""}, {"take": "half"}, {"take": {"from": "a"}}, {"layers": []}, {"layers": ["3"]}, {"follow": 1}):
+            with self.subTest(wrong):
+                self.refused("/api/transplant", {**body, **wrong})
+
+
 class Guard(WithServer):
     def test_only_this_page_may_ask(self) -> None:
         port = self.web.port

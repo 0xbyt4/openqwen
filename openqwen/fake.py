@@ -289,6 +289,58 @@ class Lab:
             emit({"event": "limit", "n": row["n"], "limit": limit, "kept": [[limit or 16.0, 0.4 if limit else 0.9]]})
         emit({"event": "end", "reason": "stopped" if stop.is_set() else "stop", "words": len(tokens) - start, "normal": 1.0, "seconds": 1.0})
 
+    def damage(self, messages: list[dict], off: list[str], settings: dict, emit: Callable, stop: threading.Event) -> None:
+        """Rows that rise at the last changed layer, with invented numbers."""
+        gone, count = self.check(off), len(self.tree["layers"])
+        push = settings.get("push", [])
+        if not off and not push:
+            raise AddressError("Nothing is changed: no damage to find.")
+        rows = [n for a in off for n in parse(a).layers] + [p["layer"] for p in push]
+        first, last = min(rows, default=1), max(rows, default=1)
+        said = [["".join(t for t, *_ in self.words(messages, a, b))] for a, b in (([], ()), (off, push))]
+        ways = ["all", "question", "answer", "attn", "mlp"]
+        faint = "This damage is small, and the rows jump about. (Invented: this is a stand-in.)" if gone < 0.06 else None
+        emit({"event": "start", "healthy": said[0][0], "broken": said[1][0], "moved": 0.5, "words": [], "asked": [], "question_ends": 0,
+              "faint": faint, "layers": list(range(1, count + 1)), "ways": ways, "ids": []})  # fmt: skip
+        for n in range(1, count + 1):
+            for way in ways:
+                if stop.is_set():
+                    emit({"event": "end", "reason": "stopped", "seconds": 1.0, "whole_from": None, "too_late_from": None})
+                    return
+                time.sleep(PAUSE / 5)
+                luck = random.Random(repr((off, n, way))).random() * 0.1
+                done = 0.0 if n < first else 1.0 if n >= last else (n - first + 1) / (last - first + 1)
+                part = {"all": done, "question": done * max(0.0, 1 - (n - last) / 12), "answer": done * min(1.0, n / count)}.get(way, luck * 3)
+                emit({"event": "place", "layer": n, "way": way, "recovered": part if part in (0.0, 1.0) else part - luck, "right": 0, "of": 16})
+        emit({"event": "end", "reason": "done", "seconds": 1.0, "whole_from": last, "too_late_from": min(count, last + 11)})
+
+    def heal(self, messages: list[dict], off: list[str], settings: dict, emit: Callable, stop: threading.Event, layer: int, way: str) -> None:
+        """Healed behind the last changed layer, spoiled before it."""
+        self.check([*off, f"L{layer}"])
+        late = all(parse(a).layers[-1] <= layer for a in off) and way == "all"
+        self.run(messages, [] if late else off, {**settings, "push": [] if late else settings.get("push", [])}, emit, stop)
+
+    def transplant(
+        self, giver: str, taker: str, settings: dict, emit: Callable, stop: threading.Event, words: int, take: object, layers: list | None, follow: bool | None, off: list[str]
+    ) -> None:  # fmt: skip
+        """Early layers keep the taker's answer, late ones have the giver's, and between them both are mixed."""
+        self.check(off)
+        count = len(self.tree["layers"])
+        layers = layers or list(range(1, count + 1))
+        self.check([f"L{n}" for n in layers])
+        a, b = ([t for t, *_ in self.words([{"role": "user", "content": q}], off)][:words] for q in (giver, taker))
+        follow = not isinstance(take, dict) if follow is None else follow
+        emit({"event": "start", "giver": "".join(a), "taker": "".join(b), "between": 1.0, "follow": follow, "places": [], "layers": layers})
+        for n in layers:
+            if stop.is_set():
+                break
+            time.sleep(PAUSE * 2)
+            says = "taker" if n < count * 0.45 else "giver" if n > count * 0.7 else "other"
+            cut = min(len(a), 2 + n % 4)
+            text = "".join({"taker": b, "giver": a, "other": a[:cut] + b[cut:]}[says])
+            emit({"event": "place", "layer": n, "text": text, "says": says, "at": 0, "like_giver": n / count, "like_taker": 1 - n / count})
+        emit({"event": "end", "reason": "stopped" if stop.is_set() else "done", "seconds": 1.0})
+
     def hunt(
         self, messages: list[dict], word: str, off: list[str], settings: dict, emit: Callable, stop: threading.Event
     ) -> None:
