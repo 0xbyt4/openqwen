@@ -51,7 +51,7 @@ class Weights(unittest.TestCase):
                     out = told(ins, f"L{n}.attn.heads")[HERE]
                     glance.weigh([n])
                     w = np.array(glance.weights[n])
-                    x = told(ins, f"L{n}.attn.in")[: AT]
+                    x = told(ins, f"L{n}.attn.in")[:AT]
                     if glance.reading.linear[n]:
                         made = x @ np.array(gaze._rows(module.in_proj_qkv)).T
                         kernel = np.array(module.conv1d.weight[:, :, 0].astype(mx.float32))
@@ -60,13 +60,19 @@ class Weights(unittest.TestCase):
                         v = (mixed / (1 + np.exp(-mixed)))[:, 2 * module.key_dim :].reshape(AT, module.num_v_heads, -1)
                         y = np.einsum("ht,thd->hd", w, v)
                         opening = (x[HERE] @ np.array(gaze._rows(module.in_proj_z)).T).reshape(y.shape)
-                        opening = opening / (1 + np.exp(-opening)) if "streams" not in name else 1 / (1 + np.exp(-opening))
-                        scale = np.array(module.norm.weight.astype(mx.float32)) / np.sqrt((y**2).mean(-1, keepdims=True) + module.norm.eps)
+                        opening = (
+                            opening / (1 + np.exp(-opening)) if "streams" not in name else 1 / (1 + np.exp(-opening))
+                        )
+                        scale = np.array(module.norm.weight.astype(mx.float32)) / np.sqrt(
+                            (y**2).mean(-1, keepdims=True) + module.norm.eps
+                        )
                         mine = y * scale * opening
                     else:
                         v = (x @ np.array(gaze._rows(module.v_proj)).T).reshape(AT, module.num_key_value_heads, -1)
                         v = np.repeat(v, module.num_attention_heads // module.num_key_value_heads, axis=1)
-                        asked = (x[HERE] @ np.array(gaze._rows(module.q_proj)).T).reshape(module.num_attention_heads, -1)
+                        asked = (x[HERE] @ np.array(gaze._rows(module.q_proj)).T).reshape(
+                            module.num_attention_heads, -1
+                        )
                         mine = np.einsum("ht,thd->hd", w, v) / (1 + np.exp(-asked[:, asked.shape[1] // 2 :]))
                         np.testing.assert_allclose(w.sum(-1), 1, atol=1e-5)
                     miss = np.linalg.norm(mine - out, axis=-1) / np.linalg.norm(out, axis=-1)
@@ -96,7 +102,9 @@ class Weights(unittest.TestCase):
                         into = pieces.transpose(1, 0, 2).reshape(AT, -1) @ last.T
                         out = told(ins, f"L{n}.attn.heads", off=off)[HERE].reshape(-1) @ last.T
                         self.assertLess(np.linalg.norm(into.sum(0) - out) / np.linalg.norm(out), 0.02)
-                        np.testing.assert_allclose(np.array(glance.fetched(n)), np.linalg.norm(into, axis=-1), rtol=0.02, atol=1e-4)
+                        np.testing.assert_allclose(
+                            np.array(glance.fetched(n)), np.linalg.norm(into, axis=-1), rtol=0.02, atol=1e-4
+                        )
                         by_heads = np.array(glance.fetched_by_heads(n))
                         for h in (0, 1):
                             alone = np.zeros_like(pieces)
@@ -109,7 +117,9 @@ class Weights(unittest.TestCase):
         for at in (2, 9, 30, 72):
             whole = gaze.gaze(ins, TOKENS, at, start=1, layer=3, head=2)
             one = ins.kept["gaze"][1]
-            short = gaze.gaze(Inside(ins.model, ins.points, ins.tokenizer, ins.changes), TOKENS[:at], at, layer=3, head=2)
+            short = gaze.gaze(
+                Inside(ins.model, ins.points, ins.tokenizer, ins.changes), TOKENS[:at], at, layer=3, head=2
+            )
             np.testing.assert_allclose(whole["looked"], short["looked"], atol=1e-4)
             self.assertIs(ins.kept["gaze"][1], one)
 
@@ -136,7 +146,9 @@ class Index(unittest.TestCase):
         self.assertLess(glance.check(3).max().item(), 1e-3)
         reading, module = glance.reading, attention(model, 3)
         for seen in (None, mx.array(np.roll(~gone, 4))):
-            glance.weights[3] = gaze.attend(module, reading.queries[3][0][HERE - reading.first], reading.keys(3)[0][:, :AT], seen)
+            glance.weights[3] = gaze.attend(
+                module, reading.queries[3][0][HERE - reading.first], reading.keys(3)[0][:, :AT], seen
+            )
             self.assertGreater(glance.check(3).min().item(), 0.05)
 
     def test_a_short_text_loses_nothing(self):
@@ -161,7 +173,9 @@ class Mattered(unittest.TestCase):
                     mask = None if place is None else mx.arange(AT)[None] != place
                     with ins.points.listening(("L1.attn.heads", lambda n, v, a: kept.append(v[0, -1]))):
                         module(x, mask=mask)
-                    np.testing.assert_allclose(np.array(module.norm(y[None, None], z)[0, 0]), np.array(kept[0]), atol=2e-3)
+                    np.testing.assert_allclose(
+                        np.array(module.norm(y[None, None], z)[0, 0]), np.array(kept[0]), atol=2e-3
+                    )
 
     def test_a_full_head_without_a_word_shares_its_weight_among_the_rest(self):
         ins = inside(tiny.qwen35())
@@ -213,7 +227,9 @@ class Habits(unittest.TestCase):
                         glance.weigh([n])
                         w = np.abs(np.array(glance.weights[n]))
                         if glance.reading.linear[n] or "streams" not in name:  # the index is not used for the tables
-                            np.testing.assert_allclose(table[:, position - 1, :position], w / w.sum(-1, keepdims=True), atol=0.02)
+                            np.testing.assert_allclose(
+                                table[:, position - 1, :position], w / w.sum(-1, keepdims=True), atol=0.02
+                            )
 
     def test_a_rule_names_the_words_that_it_says(self):
         table = habits.rules(inside(tiny.qwen35()), [5, 9, 101, 5, 9, 7])
@@ -263,7 +279,14 @@ class Times(unittest.TestCase):
         test_run.RunTest.setUpClass()
         cls.lab = staticmethod(lambda model: test_run.RunTest.lab_of(in_float32(model)))
 
-    OFF = ["L2@think", "L3.attn@2-", "L1.attn.H1-2@3", "L3.norm.self_attn.q_norm@2-4", "L4.norm.linear_attn.norm@2-", "L2.mlp~0.5#7@2-"]
+    OFF = [
+        "L2@think",
+        "L3.attn@2-",
+        "L1.attn.H1-2@3",
+        "L3.norm.self_attn.q_norm@2-4",
+        "L4.norm.linear_attn.norm@2-",
+        "L2.mlp~0.5#7@2-",
+    ]
 
     def test_the_chance_is_the_one_of_the_answer(self):
         lab = self.lab(tiny.qwen4())
@@ -273,9 +296,13 @@ class Times(unittest.TestCase):
             for layer in (None, 3, 4):
                 with self.subTest(word=i, layer=layer):
                     at = len(test_run.PROMPT) + i
-                    found = gaze.mattered(lab, test_run.PROMPT + said, at, self.OFF, push, len(test_run.PROMPT), layer=layer, places=[2])
+                    found = gaze.mattered(
+                        lab, test_run.PROMPT + said, at, self.OFF, push, len(test_run.PROMPT), layer=layer, places=[2]
+                    )
                     self.assertAlmostEqual(found["p"], chances[i][said[i]].item(), delta=1e-4)
-            self.assertLess(gaze.gaze(lab, test_run.PROMPT + said, at, self.OFF, push, len(test_run.PROMPT))["check"], 1e-2)
+            self.assertLess(
+                gaze.gaze(lab, test_run.PROMPT + said, at, self.OFF, push, len(test_run.PROMPT))["check"], 1e-2
+            )
 
     def test_a_missing_word_does_not_move_the_times(self):
         lab, off = self.lab(tiny.qwen4()), self.OFF[:-1]

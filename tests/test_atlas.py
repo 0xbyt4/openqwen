@@ -211,7 +211,11 @@ class OnAModel(unittest.TestCase):
 
     def test_a_hair_is_not_told_as_a_difference(self):
         for off, first in ((0.517, "no more and no less"), (0.54, "easier to do without"), (0.45, "missed more")):
-            own = {"name": "any text", "words": 2006, "chance": {"normal": 0.517, "off": off, "any": [0.513, 0.514, 0.515]}}
+            own = {
+                "name": "any text",
+                "words": 2006,
+                "chance": {"normal": 0.517, "off": off, "any": [0.513, 0.514, 0.515]},
+            }
             self.assertIn(first, atlas.verdict(510, own, None).split(". ")[0])
 
     def test_the_loss_is_the_models_own(self):

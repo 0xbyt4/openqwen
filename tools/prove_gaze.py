@@ -29,8 +29,38 @@ QUESTIONS = [
     "What is the capital of France? Answer in one short sentence.",
     "Write one sentence about a cat that is afraid of a cucumber.",
 ]
-COLOURS = ["red", "blue", "green", "yellow", "white", "black", "purple", "orange", "brown", "grey", "pink", "silver", "golden"]
-THINGS = ["kite", "lamp", "drum", "chair", "clock", "sail", "bell", "ladder", "kettle", "violin", "basket", "mirror", "helmet", "carpet", "anchor"]
+COLOURS = [
+    "red",
+    "blue",
+    "green",
+    "yellow",
+    "white",
+    "black",
+    "purple",
+    "orange",
+    "brown",
+    "grey",
+    "pink",
+    "silver",
+    "golden",
+]
+THINGS = [
+    "kite",
+    "lamp",
+    "drum",
+    "chair",
+    "clock",
+    "sail",
+    "bell",
+    "ladder",
+    "kettle",
+    "violin",
+    "basket",
+    "mirror",
+    "helmet",
+    "carpet",
+    "anchor",
+]
 
 
 def answer(lab, question, most=24):
@@ -62,7 +92,9 @@ def weights(lab):
             glance.weigh(list(glance.reading.modules))
             for n, linear in glance.reading.linear.items():
                 miss["linear" if linear else "full"] += glance.check(n).tolist()
-    return {kind: {"heads": len(all_), "median": statistics.median(all_), "most": max(all_)} for kind, all_ in miss.items()}
+    return {
+        kind: {"heads": len(all_), "median": statistics.median(all_), "most": max(all_)} for kind, all_ in miss.items()
+    }
 
 
 def heads(lab):
@@ -100,7 +132,13 @@ def copying(lab):
             others.append(lot.choice([a for a in pool if a not in known and a not in others]))
         drawn.append(right(others))
     each = {address: right([address]) for address in looking[:12]}
-    return {"looking": looking, "whole": right([]), "without them": right(looking), "without others": drawn, "without one": each}
+    return {
+        "looking": looking,
+        "whole": right([]),
+        "without them": right(looking),
+        "without others": drawn,
+        "without one": each,
+    }
 
 
 def long(lab, lines):
@@ -144,9 +182,18 @@ def long(lab, lines):
         best += [[round(float(s), 3), f"L{n}.attn.H{h}", found["kind"]] for h, s in enumerate(shares)]
     best.sort(reverse=True)
     top = best[0][1][1:].split(".attn.H")
-    tried = timed("mattered, a head", lambda: gaze.mattered(lab, ids, position, start=len(prompt), layer=int(top[0]), head=int(top[1])))
+    tried = timed(
+        "mattered, a head",
+        lambda: gaze.mattered(lab, ids, position, start=len(prompt), layer=int(top[0]), head=int(top[1])),
+    )
     everywhere = timed("mattered, the text", lambda: gaze.mattered(lab, ids, position, start=len(prompt)))
-    name = lambda rows: [[whole["texts"][r["place"]], r["place"], round(r["p"], 3), round(r["moved"], 4), r["lot"]] for r in sorted(rows, key=lambda r: -r["moved"])[:8]]  # noqa: E731
+
+    def name(rows):
+        return [
+            [whole["texts"][r["place"]], r["place"], round(r["p"], 3), round(r["moved"], 4), r["lot"]]
+            for r in sorted(rows, key=lambda r: -r["moved"])[:8]
+        ]
+
     return {
         "tokens": len(ids), "line": line, "said": said, "at": whole["said"], "check": whole["check"], "seconds": times, "index": layers,
         "line's places": [places[0], places[-1]], "heads on the line": best[:15],
@@ -171,7 +218,10 @@ def sizes(lab):
             marks.append(float(looked[1:][kinds[1:] != "w"].sum()))
             for n in [n for n in lab.points.parts if lab.language_model.model.layers[n - 1].is_linear is False]:
                 found = gaze.gaze(lab, ids, position, start=len(prompt), layer=n)
-                tried = {r["place"]: r["moved"] for r in gaze.mattered(lab, ids, position, start=len(prompt), layer=n, seconds=60)["rows"]}
+                tried = {
+                    r["place"]: r["moved"]
+                    for r in gaze.mattered(lab, ids, position, start=len(prompt), layer=n, seconds=60)["rows"]
+                }
                 if len(tried) < 8 or max(tried.values()) < 0.005:
                     continue  # the layer does not move the chances by more than the rounding does
                 places = list(tried)
@@ -199,8 +249,19 @@ def main():
     if given.cpu:
         mx.set_default_device(mx.cpu)
     mx.set_cache_limit(1 << 30)
-    done = {json.loads(line)["part"] for line in given.results.read_text().splitlines()} if given.results.exists() else set()
-    parts = {"same": same, "weights": weights, "habits": heads, "copying": copying, "long": lambda lab: long(lab, given.lines), "sizes": sizes}
+    done = (
+        {json.loads(line)["part"] for line in given.results.read_text().splitlines()}
+        if given.results.exists()
+        else set()
+    )
+    parts = {
+        "same": same,
+        "weights": weights,
+        "habits": heads,
+        "copying": copying,
+        "long": lambda lab: long(lab, given.lines),
+        "sizes": sizes,
+    }
     left = {name: part for name, part in parts.items() if name not in done}
     if not left:
         return
@@ -215,7 +276,12 @@ def main():
         except Exception:  # the other parts can still be measured, and this one is asked again the next time
             traceback.print_exc()
             continue
-        result = {"part": name, "seconds it took": round(time.time() - began, 1), "peak GB": round(mx.get_peak_memory() / 1e9, 1), **result}
+        result = {
+            "part": name,
+            "seconds it took": round(time.time() - began, 1),
+            "peak GB": round(mx.get_peak_memory() / 1e9, 1),
+            **result,
+        }
         with given.results.open("a") as out:
             out.write(json.dumps(result, ensure_ascii=False) + "\n")
         print(json.dumps(result, ensure_ascii=False)[:2500], flush=True)

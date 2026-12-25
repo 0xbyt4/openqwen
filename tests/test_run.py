@@ -76,7 +76,9 @@ class RunTest(unittest.TestCase):
         plain = self.run_(["L2.E1.route"])
         rows = {}
         names = [name for name in self.lab.points.names if name.endswith(".experts")]
-        with self.lab.points.listening((names, lambda n, v, a: rows.setdefault(n, []).append(a["experts"][0, -1].tolist()))):
+        with self.lab.points.listening(
+            (names, lambda n, v, a: rows.setdefault(n, []).append(a["experts"][0, -1].tolist()))
+        ):
             watched = self.run_(["L2.E1.route"], calls=True)
         told = [e.pop("calls") for e in watched if e["event"] == "token"]
         self.assertEqual(told, [[e for n in names for e in rows[n][i]] for i in range(12)])

@@ -61,12 +61,31 @@ def _measure(inside):
                 table = np.stack([one[n][:, h] for one in group])  # (texts, kinds, [share, even])
                 for k, kind in enumerate(kinds):
                     share, even = table[:, k, 0], table[:, k, 1]
-                    if share.min() >= CLEAR and (share >= MORE * even).all() and (best is None or share.mean() > best["share"]):
-                        best = {"layer": n, "head": h, "habit": kind, "share": share.mean(), "low": share.min(), "high": share.max(), "even": even.mean()}
+                    if (
+                        share.min() >= CLEAR
+                        and (share >= MORE * even).all()
+                        and (best is None or share.mean() > best["share"])
+                    ):
+                        best = {
+                            "layer": n,
+                            "head": h,
+                            "habit": kind,
+                            "share": share.mean(),
+                            "low": share.min(),
+                            "high": share.max(),
+                            "even": even.mean(),
+                        }
             if best:
-                found.append({k: round(float(v), 3) if k in ("share", "low", "high", "even") else v for k, v in best.items()})
+                found.append(
+                    {k: round(float(v), 3) if k in ("share", "low", "high", "even") else v for k, v in best.items()}
+                )
     found.sort(key=lambda row: -row["share"])
-    return {"heads": found, "asked": sum(table.shape[1] for table in shares[0].values()), "texts": len(shares), "drawn": len(drawn)}
+    return {
+        "heads": found,
+        "asked": sum(table.shape[1] for table in shares[0].values()),
+        "texts": len(shares),
+        "drawn": len(drawn),
+    }
 
 
 def texts(inside):
@@ -113,7 +132,11 @@ def _shares(inside, tokens, kinds):
             rule = table[kind]
             asked = places & rule.any(axis=1)
             share = np.einsum("hts,ts->ht", weights[:, asked], rule[asked])
-            rows.append(np.stack([share.mean(axis=1), np.full(len(weights), (rule[asked].sum(axis=1) * even[asked]).mean())], axis=-1))
+            rows.append(
+                np.stack(
+                    [share.mean(axis=1), np.full(len(weights), (rule[asked].sum(axis=1) * even[asked]).mean())], axis=-1
+                )
+            )
         found[n] = np.stack(rows)
     return found
 
@@ -126,7 +149,12 @@ def everywhere(inside, tokens):
         if not reading.linear[n]:
             keys, asked = reading.keys(n)[0], reading.queries[n][0]
             causal = mx.tril(mx.ones((size, size), mx.bool_))
-            yield n, np.stack([np.array(attend(reading.modules[n], asked[t], keys, causal[t])) for t in range(size)], axis=1)
+            yield (
+                n,
+                np.stack(
+                    [np.array(attend(reading.modules[n], asked[t], keys, causal[t])) for t in range(size)], axis=1
+                ),
+            )
             continue
         c = np.abs(np.array(_from_every_place(reading, n)))
         yield n, c / np.maximum(c.sum(axis=-1, keepdims=True), 1e-20)
@@ -142,6 +170,7 @@ def _from_every_place(reading, n):
     for begin in range(0, size, step):
         places = mx.arange(begin, min(begin + step, size))
         end = min(begin + step, size)
+
         # until the way reaches a place, its row waits: for the words behind it nothing is stored (b = 0) and nothing fades (g = 1)
         def piece(cut, places=places):
             behind = (mx.arange(cut.start, cut.stop)[:, None] > places[None])[..., None, None, None]

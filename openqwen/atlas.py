@@ -338,7 +338,11 @@ class Map:
             if taken[i] < 2 and len(strongest) < 8:
                 taken[i] += 1
                 words = self.words[i]
-                around = ["".join(words[max(0, place - 9) : place]), words[place], "".join(words[place + 1 : place + 8])]
+                around = [
+                    "".join(words[max(0, place - 9) : place]),
+                    words[place],
+                    "".join(words[place + 1 : place + 8]),
+                ]
                 strongest.append({"kind": self.texts[i].kind, "weight": round(weight, 3), "around": around})
         # words that called it more often than its usual share would, the surest first
         lead = {w: (n - usual * seen[w]) / np.sqrt(usual * seen[w]) for w, n in called.items() if w and n >= 2}
@@ -352,7 +356,9 @@ class Map:
             "rank": int((in_layer > in_layer[expert]).sum()) + 1,
             "count": self.count,
             "few": total < FEW,
-            "kinds": [{"kind": k, "calls": int(kinds[j, index]), "words": int(lengths[j])} for j, k in enumerate(KINDS)],
+            "kinds": [
+                {"kind": k, "calls": int(kinds[j, index]), "words": int(lengths[j])} for j, k in enumerate(KINDS)
+            ],
             "often": [{"word": w, "calls": called[w], "seen": seen[w]} for w in best],
             "strongest": strongest,
             "groups": [self.place(key, index) for key, g in self.groups.items() if index in g["members"]],
@@ -451,7 +457,9 @@ class Map:
         result = json.loads(path.read_text("utf-8"))
         if result["members"] != len(self.groups[key]["members"]):
             return None
-        if "chance" not in result["own"]:  # an older proof, which told a factor that no word's chance had: its measures are kept
+        if (
+            "chance" not in result["own"]
+        ):  # an older proof, which told a factor that no word's chance had: its measures are kept
             paths = {name: self._losses(off) for name, off in self.sets(key).items()}
             if not all(p.is_file() for p in paths.values()):
                 return None
@@ -492,7 +500,9 @@ class Map:
             harder = {name: round(mean(name) - normal, 4) for name in measured if name != "normal"}
 
             def chance(name):
-                return round(float(np.exp(-np.concatenate([measured[name][n][where] for n, where in places])).mean()), 4)
+                return round(
+                    float(np.exp(-np.concatenate([measured[name][n][where] for n, where in places])).mean()), 4
+                )
 
             lots = {h: [f"{h} {t}" for t in range(DRAWS)] for h in ("busy", "alike", "any") if f"{h} 0" in measured}
             chances = {name: chance(name) for name in ("normal", "off", "closed")}

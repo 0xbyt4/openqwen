@@ -18,7 +18,11 @@ EVERY_SECOND = list(range(12, 33, 2))
 AGAIN = [
     ("Tell me a joke about a cat.", "What is the capital of Japan?", {"follow": False, "layers": [20, 21, 22, 24]}),
     ("Write a poem about the sea.", "How do I boil an egg?", {"words": 20, "layers": [17, 19, 20, 21, 22]}),
-    ("What is the capital of France?", "What is the capital of Japan?", {"take": {"from": "France", "to": "Japan"}, "layers": [16, 31, 32]}),
+    (
+        "What is the capital of France?",
+        "What is the capital of Japan?",
+        {"take": {"from": "France", "to": "Japan"}, "layers": [16, 31, 32]},
+    ),
 ]
 COUNT = [
     ("Write a poem about the sea.", "How do I tie my shoes?"),

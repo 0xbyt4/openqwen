@@ -112,9 +112,18 @@ class Levers(WithServer):
         found = self.web.events(body, "/api/transplant")
         self.assertEqual([e["layer"] for e in found if e["event"] == "place"], list(range(1, 41)))
         self.assertEqual({e["says"] for e in found if e["event"] == "place"}, {"taker", "other", "giver"})
-        one = self.web.events({**body, "layers": [20], "words": 5, "take": {"from": "Count", "to": "capital"}}, "/api/transplant")
+        one = self.web.events(
+            {**body, "layers": [20], "words": 5, "take": {"from": "Count", "to": "capital"}}, "/api/transplant"
+        )
         self.assertEqual((len(one), one[0]["follow"]), (3, False))
-        for wrong in ({"giver": ""}, {"take": "half"}, {"take": {"from": "a"}}, {"layers": []}, {"layers": ["3"]}, {"follow": 1}):
+        for wrong in (
+            {"giver": ""},
+            {"take": "half"},
+            {"take": {"from": "a"}},
+            {"layers": []},
+            {"layers": ["3"]},
+            {"follow": 1},
+        ):
             with self.subTest(wrong):
                 self.refused("/api/transplant", {**body, **wrong})
 
@@ -192,7 +201,12 @@ class Work(WithServer):
         for layer, head in ((None, None), (4, None), (4, 3)):
             status, seen = self.web.call("POST", "/api/gaze", {**ask, "layer": layer, "head": head, "texts": True})
             self.assertEqual((status, len(seen["looked"]), len(seen["texts"])), (200, 5, len(ids)))
-            self.assertEqual(self.web.call("POST", "/api/mattered", {**ask, "layer": layer, "head": head, "places": [1]})[1]["rows"][0]["place"], 1)
+            self.assertEqual(
+                self.web.call("POST", "/api/mattered", {**ask, "layer": layer, "head": head, "places": [1]})[1]["rows"][
+                    0
+                ]["place"],
+                1,
+            )
         self.assertTrue(self.web.call("POST", "/api/habits", {})[1]["heads"])
         for wrong in ({"position": 0}, {"layer": "4"}, {"head": -1}, {"off": "L4"}, {"push": [1]}):
             self.assertEqual(self.web.call("POST", "/api/gaze", {**ask, **wrong})[0], 400, wrong)
@@ -383,8 +397,15 @@ class Work(WithServer):
         self.assertEqual((events[-1]["event"], events[-1]["reason"]), ("hunted", "found"))
         self.assertIn("stand-in", events[-1]["note"])
         self.assertIn("does not say Rome", self.web.events({**body, "word": "Rome"}, "/api/hunt")[-1]["text"])
-        for wrong in ({"word": ""}, {"messages": []}, {"off": "L1"}, {"settings": {"keep": "x"}}, {"settings": {"to": 5}}):
+        for wrong in (
+            {"word": ""},
+            {"messages": []},
+            {"off": "L1"},
+            {"settings": {"keep": "x"}},
+            {"settings": {"to": 5}},
+        ):
             self.assertEqual(self.web.call("POST", "/api/hunt", {**body, **wrong})[0], 400, wrong)
+
     def test_the_map_of_the_experts_is_made_once_and_read_while_the_model_works(self) -> None:
         self.load()
         self.assertEqual(self.web.call("GET", "/api/experts"), (200, {"made": False, "read": 0, "of": 90}))

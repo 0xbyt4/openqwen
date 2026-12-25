@@ -76,7 +76,9 @@ def weigh(inside, group, n, text, off=(), rivals=RIVALS):
     beats = sum(mine > r["change"] for r in result["rivals"])
     return result | {
         "strength": strength,
-        "stronger": sum(int((np.sqrt(d.square) > strength).sum()) for g, d in scan.deeds.items() if g.kind == group.kind),
+        "stronger": sum(
+            int((np.sqrt(d.square) > strength).sum()) for g, d in scan.deeds.items() if g.kind == group.kind
+        ),
         "change": mine,
         "flips": int((before != after).sum()),
         "places": len(moved),

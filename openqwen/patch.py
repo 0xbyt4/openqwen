@@ -110,7 +110,9 @@ class Scan:
         self.answer = _say(lab, self.prompt, [], words, stop)
         self.said = {
             "healthy": lab.tokenizer.decode([t for t in self.answer if t not in lab.ends]),
-            "broken": lab.tokenizer.decode([t for t in _say(lab, self.prompt, self.off, words, stop) if t not in lab.ends]),
+            "broken": lab.tokenizer.decode(
+                [t for t in _say(lab, self.prompt, self.off, words, stop) if t not in lab.ends]
+            ),
         }
         if stop is not None and stop.is_set():
             return
@@ -121,7 +123,9 @@ class Scan:
         self.healthy = self.chances([], (outs + parts, _take(self.healthy_states)))
         self.broken = self.chances(self.off, (outs, _take(self.broken_states)))
         if not mx.isfinite(self.broken.sum()).item():
-            raise PatchError("The numbers inside the broken model grew too large to count with. Switch something back on.")
+            raise PatchError(
+                "The numbers inside the broken model grew too large to count with. Switch something back on."
+            )
         self.moved = self.far(self.broken)
         self.moved_at = (mx.abs(self.broken - self.healthy).sum(axis=-1) / 2).tolist()
         if sum(self.moved_at) < CHANGES_NOTHING:
@@ -183,17 +187,28 @@ def heal(lab, messages, off, settings, emit, stop, layer, way="all"):
         (way,) = _ways([way])
         prompt, edge = _question(lab, messages, settings["thinking"])
         points = [f"L{n}.{way}.out" if way in ("attn", "mlp") else f"L{n}.out" for n in layers]
-        places = [i if way in ("all", "attn", "mlp") or (i < edge) == (way == "question") else None for i in range(len(prompt))]
+        places = [
+            i if way in ("all", "attn", "mlp") or (i < edge) == (way == "question") else None
+            for i in range(len(prompt))
+        ]
         giver = Reader(lab, [])
         states = giver.keep(points, prompt, stop)
         pairs = _changes(lab, off, settings["push"], prompt)
-        _tell(lab, Graft(lab, giver, states, prompt, pairs, points, places, way != "question"), settings["max_tokens"], emit, stop)
+        _tell(
+            lab,
+            Graft(lab, giver, states, prompt, pairs, points, places, way != "question"),
+            settings["max_tokens"],
+            emit,
+            stop,
+        )
 
 
 # --- transplant a thought
 
 
-def transplant(lab, giver, taker, settings, emit, stop, layers=None, take="end", words=12, share=1.0, follow=None, off=()):
+def transplant(
+    lab, giver, taker, settings, emit, stop, layers=None, take="end", words=12, share=1.0, follow=None, off=()
+):
     """Answer the question `taker` with the inner state of the question `giver` at one layer, for each layer in turn.
 
     `take` says which words: "end" (from the end mark of the question on, the same tokens in both), "all" (counted from the
@@ -220,7 +235,9 @@ def transplant(lab, giver, taker, settings, emit, stop, layers=None, take="end",
             emit({"event": "end", "reason": "stopped", "seconds": round(time.perf_counter() - start, 3)})
             return
         own = {"giver": _hear(lab, a, source.pairs, words, stop), "taker": _hear(lab, b, pairs, words, stop)}
-        pieces = [[lab.tokenizer.decode([a[i]]), lab.tokenizer.decode([b[j]])] for j, i in enumerate(places) if i is not None]
+        pieces = [
+            [lab.tokenizer.decode([a[i]]), lab.tokenizer.decode([b[j]])] for j, i in enumerate(places) if i is not None
+        ]
         emit(
             {
                 "event": "start",
@@ -401,7 +418,9 @@ def _question(lab, messages, thinking):
         messages = [{"role": "user", "content": messages}]
     prompt = _prompt(lab, messages, thinking)
     if len(prompt) > LONGEST:
-        raise PatchError(f"This talk has {len(prompt)} tokens. At most {LONGEST} can be held at every layer: ask in a new talk.")
+        raise PatchError(
+            f"This talk has {len(prompt)} tokens. At most {LONGEST} can be held at every layer: ask in a new talk."
+        )
     marks = [i for i, t in enumerate(prompt) if t == lab.tokenizer.eos_token_id]
     if marks:
         return prompt, marks[-1]

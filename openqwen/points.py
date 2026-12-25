@@ -311,7 +311,9 @@ class Points:
         self.norms = {}  # layer number (None: after the last layer) -> the names of its norms
         self.seen = {}
         self.listeners = {}
-        self.skipped = 0  # so many layers do nothing where somebody listens, because what enters the next one is known (talk.py)
+        self.skipped = (
+            0  # so many layers do nothing where somebody listens, because what enters the next one is known (talk.py)
+        )
         self._tapped = []
         self._spots = {}  # point -> [(module, make its tap)]
         self._add("words", (language_model, partial(WordsTap, self, None)))
@@ -367,7 +369,9 @@ class Points:
             route = (mlp.gate, partial(RouteTap, self, n))
             self._add(f"L{n}.route", route)
             self._add(f"L{n}.experts", (mlp.switch_mlp, partial(ExpertsTap, self, n, mlp)), route)
-            self._add(f"L{n}.chosen", (mlp.switch_mlp, partial(ChosenTap, self, n)))  # outside of the tap above, which does not call the library
+            self._add(
+                f"L{n}.chosen", (mlp.switch_mlp, partial(ChosenTap, self, n))
+            )  # outside of the tap above, which does not call the library
             shared = partial(NeuronsTap, self, n, mlp, True)
             sizes = {
                 "neurons": down_width(mlp.switch_mlp),

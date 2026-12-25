@@ -56,7 +56,9 @@ class GuardTest(unittest.TestCase):
                         for indexer, selection in kept:
                             if selection.key_len < 3:
                                 continue
-                            self.assertGreaterEqual(self.indices(indexer, selection).min().item(), -(selection.key_len + 1))
+                            self.assertGreaterEqual(
+                                self.indices(indexer, selection).min().item(), -(selection.key_len + 1)
+                            )
                             wanted = LIBRARY(indexer, selection)
                             self.assertTrue(tiny.same(indexer.build_mask(selection), wanted))
 

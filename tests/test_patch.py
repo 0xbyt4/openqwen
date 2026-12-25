@@ -66,7 +66,9 @@ class PatchTest(unittest.TestCase):
             broken = patch._say(lab, prompt, lab.listeners(off), 8, None)
             self.assertNotEqual(healthy, broken)
             for way in ("all", "attn"):  # of the parts, the attention alone leaves the other damage in
-                told = self.events(patch.heal, lab, ask(A), off, {"max_tokens": 8}, layer=list(range(1, count + 1)), way=way)
+                told = self.events(
+                    patch.heal, lab, ask(A), off, {"max_tokens": 8}, layer=list(range(1, count + 1)), way=way
+                )
                 said = [e["id"] for e in told if e["event"] == "token"]
                 (self.assertEqual if way == "all" else self.assertNotEqual)(said, healthy)
             scan = patch.Scan(lab, ask(A), off, {}, 4, None)
@@ -102,7 +104,14 @@ class PatchTest(unittest.TestCase):
             healthy, broken = make(), make()
             silence_mlp(broken, 2)
             whole = range(len(scan.tokens))
-            ways = {"all": whole, "question": whole[: scan.edge], "answer": whole[scan.edge :], "attn": whole, "mlp": whole, 3: [3]}
+            ways = {
+                "all": whole,
+                "question": whole[: scan.edge],
+                "answer": whole[scan.edge :],
+                "attn": whole,
+                "mlp": whole,
+                3: [3],
+            }
 
             def chances(scores):
                 return mx.softmax(scores[-4:].astype(mx.float32), axis=-1, precise=True)
@@ -165,7 +174,9 @@ class PatchTest(unittest.TestCase):
             for _ in range(4):
                 _, states = by_hand(hand, a + said, n, "all")
                 shift = len(a) - len(b)
-                moved = mx.concatenate([mx.zeros((1, max(0, -shift), states.shape[-1])), states[:, max(0, shift) :]], axis=1)
+                moved = mx.concatenate(
+                    [mx.zeros((1, max(0, -shift), states.shape[-1])), states[:, max(0, shift) :]], axis=1
+                )
                 scores, _ = by_hand(hand, b + said, n, "all", range(edge_b, len(b) + len(said)), moved)
                 said.append(mx.argmax(scores[-1]).item())
             self.assertEqual(row["text"], self.tokenizer.decode(said))

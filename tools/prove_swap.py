@@ -20,7 +20,12 @@ from openqwen.server import App, serve
 
 def call(port, method, path, body=None):
     link = http.client.HTTPConnection("127.0.0.1", port, timeout=600)
-    link.request(method, path, None if body is None else json.dumps(body), {"Content-Type": "application/json"} if body is not None else {})
+    link.request(
+        method,
+        path,
+        None if body is None else json.dumps(body),
+        {"Content-Type": "application/json"} if body is not None else {},
+    )
     with link.getresponse() as reply:
         text = reply.read().decode()
     link.close()
@@ -62,14 +67,24 @@ def main():
                     if app.model.state != "ready":
                         raise SystemExit(f"{name}: {app.model.message}")
                     pids.append(app.model.process.pid)
-                    body = {"messages": [{"role": "user", "content": "What is the capital of France?"}], "off": ["L2.attn"], "compare": True}
+                    body = {
+                        "messages": [{"role": "user", "content": "What is the capital of France?"}],
+                        "off": ["L2.attn"],
+                        "compare": True,
+                    }
                     _, text = call(port, "POST", "/api/run", {**body, "settings": {"max_tokens": 20}, "folder": folder})
                     others = [p for p in pids[:-1] if alive(p)]
-                    print(f"turn {turn + 1}, {name}: {'answered' if '\"end\"' in text else 'NO ANSWER'}, {memory.available() / 1e9:.1f} GB free, older processes alive: {others}", flush=True)
+                    print(
+                        f"turn {turn + 1}, {name}: {'answered' if '"end"' in text else 'NO ANSWER'}, {memory.available() / 1e9:.1f} GB free, older processes alive: {others}",
+                        flush=True,
+                    )
                 call(port, "POST", "/api/unload", {})
                 at_once = memory.available()
                 time.sleep(3)
-                print(f"turn {turn + 1}, unloaded: {at_once / 1e9:.1f} GB free at once, {memory.available() / 1e9:.1f} after 3 s, processes alive: {[p for p in pids if alive(p)]}", flush=True)
+                print(
+                    f"turn {turn + 1}, unloaded: {at_once / 1e9:.1f} GB free at once, {memory.available() / 1e9:.1f} after 3 s, processes alive: {[p for p in pids if alive(p)]}",
+                    flush=True,
+                )
         finally:
             app.model.unload()
             server.shutdown()

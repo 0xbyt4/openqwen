@@ -17,8 +17,18 @@ from openqwen.store import KINDS, NAME_LIMIT, Store, Taken
 
 WEB = Path(__file__).parent / "web"
 BODY_LIMIT = 8_000_000
-READS = ("neuron", "look", "gaze", "mattered", "habits")  # jobs that the page sends by itself while the person looks around
-SHORT = (*READS, "find", "left")  # over soon: another question waits for them. "left": an answer that nobody listens to any more
+READS = (
+    "neuron",
+    "look",
+    "gaze",
+    "mattered",
+    "habits",
+)  # jobs that the page sends by itself while the person looks around
+SHORT = (
+    *READS,
+    "find",
+    "left",
+)  # over soon: another question waits for them. "left": an answer that nobody listens to any more
 TYPES = {".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml"}
 SAFE = {
     "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
@@ -150,8 +160,12 @@ class Model:
                 if process.is_alive():
                     process.kill()
                     process.join(5)
-                if process.is_alive():  # it is not forgotten: another model beside it could fill the memory of the machine
-                    raise Refused("The process that holds the model does not end yet. Its memory is still taken. Try again soon.")
+                if (
+                    process.is_alive()
+                ):  # it is not forgotten: another model beside it could fill the memory of the machine
+                    raise Refused(
+                        "The process that holds the model does not end yet. Its memory is still taken. Try again soon."
+                    )
                 self.pipe.close()
             self.process = None
             self.state, self.folder, self.tree, self.message = "empty", None, None, ""
@@ -284,7 +298,12 @@ class App:
                     "problem": problem,
                 }
             )
-        return {"models": rows, "available": available, "roots": [str(r) for r in self.roots], "stand_in": self.stand_in}
+        return {
+            "models": rows,
+            "available": available,
+            "roots": [str(r) for r in self.roots],
+            "stand_in": self.stand_in,
+        }
 
     def state(self) -> dict:
         model = self.model
@@ -334,10 +353,15 @@ class App:
     def replace(self, folder: Folder) -> None:
         if self.model.state in ("loading", "running"):
             raise Refused("The model is busy. Stop it first.")
-        for held in (self.held(), 0):  # first with the loaded model still there: it must not go for one that cannot come
+        for held in (
+            self.held(),
+            0,
+        ):  # first with the loaded model still there: it must not go for one that cannot come
             free = memory.available() + held
             if folder.need > free:
-                raise Refused(memory.refusal(folder.need, free, memory.biggest()) or "It does not fit in the free memory.")
+                raise Refused(
+                    memory.refusal(folder.need, free, memory.biggest()) or "It does not fit in the free memory."
+                )
             self.model.unload()
         self.model.load(folder)
 
@@ -432,7 +456,13 @@ def look_job(body: dict) -> dict:
         raise Refused("'tokens' must be a list of token numbers.", 400)
     if type(position) is not int or not 0 < position < len(tokens):
         raise Refused("'position' must be a place after the first token.", 400)
-    return {"op": "look", "tokens": tokens, "position": position, "off": addresses(body), "push": pushes(body.get("push", []))}
+    return {
+        "op": "look",
+        "tokens": tokens,
+        "position": position,
+        "off": addresses(body),
+        "push": pushes(body.get("push", [])),
+    }
 
 
 def gaze_job(body: dict, op: str) -> dict:
@@ -448,7 +478,11 @@ def gaze_job(body: dict, op: str) -> dict:
         about["texts"] = body.get("texts") is True
     elif body.get("places") is not None:
         places = body["places"]
-        if not isinstance(places, list) or not 0 < len(places) <= 100 or not all(type(p) is int and p >= 0 for p in places):
+        if (
+            not isinstance(places, list)
+            or not 0 < len(places) <= 100
+            or not all(type(p) is int and p >= 0 for p in places)
+        ):
             raise Refused("'places' must be a list of up to 100 places.", 400)
         about["places"] = places
     return {**job, "op": op, "about": about}
@@ -486,7 +520,9 @@ def transplant_job(body: dict) -> dict:
         take = {"from": text_of(take, "from", 200), "to": text_of(take, "to", 200)}
     elif take not in ("end", "all"):
         raise Refused("'take' must be end, all, or a word of each question.", 400)
-    if layers is not None and (not isinstance(layers, list) or not 0 < len(layers) <= 200 or not all(type(n) is int for n in layers)):
+    if layers is not None and (
+        not isinstance(layers, list) or not 0 < len(layers) <= 200 or not all(type(n) is int for n in layers)
+    ):
         raise Refused("'layers' must be a list of layer numbers.", 400)
     if follow is not None and type(follow) is not bool:
         raise Refused("'follow' must be true or false.", 400)

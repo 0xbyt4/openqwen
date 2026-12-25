@@ -123,7 +123,9 @@ class Reading:
         self.seen = {n: [] for n in self.modules}  # Qwen4: which words the index let through, for the window
         self.before = {n: [] for n in self.modules}  # the heads' output, for the window
         self.after = {n: [] for n in self.modules}  # the same after the switches
-        self.scale = {n: [] for n in self.modules}  # what turns a length at the output of a layer into a share of the state
+        self.scale = {
+            n: [] for n in self.modules
+        }  # what turns a length at the output of a layer into a share of the state
         self.memories = {}
         self.grams = {}
         self.glance = None
@@ -137,7 +139,9 @@ class Reading:
         self.cache = model.make_cache()
         places = model._position_ids, model._rope_deltas
         model._position_ids = model._rope_deltas = None
-        names = {part: [f"L{n}.{part}" for n in self.modules] for part in ("in", "attn.in", "attn.heads", "attn.out", "out")}
+        names = {
+            part: [f"L{n}.{part}" for n in self.modules] for part in ("in", "attn.in", "attn.heads", "attn.out", "out")
+        }
         halves = {}
 
         def outside(name, value, about):
@@ -152,7 +156,9 @@ class Reading:
                 gates = about.get("gates")
                 spread = 1.0 if gates is None else _lengths(gates[0, self._cut])
                 was = halves[n]["added"]
-                halves[n]["added"] = mx.where(was > 0, _lengths(value[0, self._cut]) / mx.maximum(was, 1e-20), 0.0) * spread
+                halves[n]["added"] = (
+                    mx.where(was > 0, _lengths(value[0, self._cut]) / mx.maximum(was, 1e-20), 0.0) * spread
+                )
             else:
                 moved = _lengths(value[0, self._cut].astype(mx.float32) - about["before"][0, self._cut]) > 0
                 half = halves.pop(n)
@@ -284,7 +290,12 @@ class Glance:
 
     def _full(self, n):
         reading, t = self.reading, self.t
-        return attend(reading.modules[n], reading.queries[n][0][t - reading.first], reading.keys(n)[0][:, : t + 1], reading.visible(n, t))
+        return attend(
+            reading.modules[n],
+            reading.queries[n][0][t - reading.first],
+            reading.keys(n)[0][:, : t + 1],
+            reading.visible(n, t),
+        )
 
     def _linear(self, group):
         reading, t = self.reading, self.t
@@ -296,7 +307,10 @@ class Glance:
 
         def piece(cut):
             k = mx.stack([m.k[cut] for m in stored], axis=1)[..., None, :]
-            b, g = (mx.stack(rows, axis=1).reshape(k.shape[0], len(group), heads, each, 1) for rows in zip(*[(m.b[cut], m.g[cut]) for m in stored]))
+            b, g = (
+                mx.stack(rows, axis=1).reshape(k.shape[0], len(group), heads, each, 1)
+                for rows in zip(*[(m.b[cut], m.g[cut]) for m in stored])
+            )
             return k, b, g
 
         c = _way_back(u, t + 1, piece)
@@ -308,7 +322,9 @@ class Glance:
         reading, row = self.reading, self.t - self.reading.first
         v, factor = self._values(n)
         before, after = (a[row].astype(mx.float32) for a in (reading.before[n], reading.after[n]))
-        kept = (after * before).sum(-1) / mx.maximum(mx.square(before).sum(-1), 1e-20)  # 1, or what a switch left of the head
+        kept = (after * before).sum(-1) / mx.maximum(
+            mx.square(before).sum(-1), 1e-20
+        )  # 1, or what a switch left of the head
         return self.weights[n][..., None] * v * (factor * kept[:, None])[:, None]
 
     def _values(self, n):
@@ -320,7 +336,9 @@ class Glance:
         v = reading.memory(n).v[: self.t + 1].transpose(1, 0, 2).astype(mx.float32)
         y = (self.weights[n][:, None] @ v)[:, 0]
         out = reading.before[n][row].astype(mx.float32)
-        return v, mx.where(y == 0, 0.0, out / mx.where(y == 0, 1.0, y))  # the norm divides the whole head by one number, the gate acts entry by entry
+        return v, mx.where(
+            y == 0, 0.0, out / mx.where(y == 0, 1.0, y)
+        )  # the norm divides the whole head by one number, the gate acts entry by entry
 
     def fetched_by_heads(self, n):
         """(heads, t + 1): the length in the hidden state of what each head carried from each word."""
@@ -519,7 +537,12 @@ def gaze(lab, tokens, position, off=(), push=(), start=None, layer=None, head=No
     reading, inside = glance.reading, glance.reading.inside
     _exists(reading, layer, head)
     full = [n for n, linear in reading.linear.items() if not linear]
-    answer = {"at": glance.t, "said": inside.word(tokens[position]) if position < len(tokens) else None, "layer": layer, "head": head}
+    answer = {
+        "at": glance.t,
+        "said": inside.word(tokens[position]) if position < len(tokens) else None,
+        "layer": layer,
+        "head": head,
+    }
     if texts:
         answer["texts"], answer["kinds"] = words_of(inside, reading.tokens)
     if layer is None:
@@ -567,7 +590,13 @@ def _heads(reading, glance, layer, shares, fetched):
     top, size = np.array(mx.argmax(mx.abs(shares), axis=-1)), np.array(fetched.sum(axis=-1))
     shares, whole = np.array(shares), max(float(size.sum()), 1e-20)
     return [
-        {"head": h, "top": int(top[h]), "share": round(float(shares[h, top[h]]), 4), "part": round(float(size[h]) / whole, 4), "off": bool(silent[h])}
+        {
+            "head": h,
+            "top": int(top[h]),
+            "share": round(float(shares[h, top[h]]), 4),
+            "part": round(float(size[h]) / whole, 4),
+            "off": bool(silent[h]),
+        }
         for h in range(len(top))
     ]
 
@@ -588,7 +617,9 @@ def mattered(lab, tokens, position, off=(), push=(), start=None, layer=None, hea
         if layer is None:
             _, kinds = words_of(inside_of(lab), reading.tokens[: t + 1])
             size = _mean_look(glance)
-            size = np.array(size) * np.array([kind != "f" for kind in kinds])  # without a sign of the chat it is no chat any more
+            size = np.array(size) * np.array(
+                [kind != "f" for kind in kinds]
+            )  # without a sign of the chat it is no chat any more
         else:
             size = np.array(glance.fetched(layer) if head is None else glance.fetched_by_heads(layer)[head])
         order = [int(p) for p in np.argsort(-size, kind="stable") if size[p] > 0]
@@ -697,7 +728,9 @@ def _run(reading, tokens, cache, places=(None, None), *first):
     model._position_ids, model._rope_deltas = places
     end = []
     try:
-        with reading.inside.points.listening(*first, *reading.changes, ("final", lambda name, value, about: end.append(value))):
+        with reading.inside.points.listening(
+            *first, *reading.changes, ("final", lambda name, value, about: end.append(value))
+        ):
             for begin in range(0, len(tokens), BLOCK):
                 model(mx.array([tokens[begin : begin + BLOCK]]), cache=cache, skip_logits=True)
                 mx.eval(end[-1], [c.state for c in cache])

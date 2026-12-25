@@ -17,11 +17,7 @@ class Readout:
         self.hidden = args.hidden_size
         self.vocab = args.vocab_size
         self.streams = getattr(args, "hc_count", 1)
-        self.head = (
-            self.model.embed_tokens
-            if args.tie_word_embeddings
-            else language_model.lm_head
-        )
+        self.head = self.model.embed_tokens if args.tie_word_embeddings else language_model.lm_head
         self.tied = args.tie_word_embeddings
 
     def settle(self, state):

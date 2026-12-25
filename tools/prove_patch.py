@@ -45,7 +45,9 @@ class Proof:
         every = list(range(1, self.count + 1))
         healed = self.said(self.events(patch.heal, self.lab, ASK, off, limit, layer=every))
         self.tell("the switches break something", healthy != broken)
-        self.tell("a free answer with every healthy state given back is the healthy one, chances too", healed == healthy)
+        self.tell(
+            "a free answer with every healthy state given back is the healthy one, chances too", healed == healthy
+        )
         scan = patch.Scan(self.lab, ASK, off, {}, 6, None)
         pairs = [patch._known(point, scan.healthy_states) for point in scan.broken_states]
         same = bool(mx.array_equal(scan.chances(scan.off, *pairs), scan.healthy))
@@ -81,15 +83,21 @@ class Proof:
             states = giver.keep(points, a)
             got = list(patch.Graft(lab, giver, states, a, [], points, range(len(a)), follow).words(12, None))
             same = len(got) == len(plain) and all(s == t and mx.array_equal(p, q) for (s, p), (t, q) in zip(got, plain))
-            self.tell(f"a run with its own states at every layer is itself, bit for bit{', word after word' * follow}", same)
+            self.tell(
+                f"a run with its own states at every layer is itself, bit for bit{', word after word' * follow}", same
+            )
         rows = self.events(patch.transplant, lab, ASK, OTHER, {}, layers=[self.count], words=1)
-        self.tell("after the last layer the first word is the giver's", rows[1]["like_giver"] == 1.0, repr(rows[1]["text"]))
+        self.tell(
+            "after the last layer the first word is the giver's", rows[1]["like_giver"] == 1.0, repr(rows[1]["text"])
+        )
 
     def show(self):
         half = self.count // 2
         began = time.perf_counter()
         rows = self.events(patch.damage, self.lab, ASK, [f"L{half}-{half + 3}.mlp"], {})
-        print(f"damage of L{half}-{half + 3}.mlp, {len(rows) - 2} rows in {time.perf_counter() - began:.1f} s", rows[-1])
+        print(
+            f"damage of L{half}-{half + 3}.mlp, {len(rows) - 2} rows in {time.perf_counter() - began:.1f} s", rows[-1]
+        )
         for way in patch.WAYS:
             line = " ".join(f"{100 * r['recovered']:4.0f}" for r in rows if r.get("way") == way)
             print(f"  {way:9s}{line}")

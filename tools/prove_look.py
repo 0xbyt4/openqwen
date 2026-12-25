@@ -83,7 +83,9 @@ def lens(inside):
         worst = max(worst, abs(lens.look(inside, ids, place)["layers"][-1]["p_of_token"] - float(chances[ids[place]])))
     print(f"lens: one place read alone against all places at once, largest difference of a chance: {worst:.1e}")
     for word in lens.decisions(inside, ids, 1)["words"]:
-        print(f"  {word['text']!r:14} p {word['p']:.3f}  decided at layer {word['decided']}, first seen at {word['seen']}")
+        print(
+            f"  {word['text']!r:14} p {word['p']:.3f}  decided at layer {word['decided']}, first seen at {word['seen']}"
+        )
 
 
 def values(inside):
@@ -104,7 +106,9 @@ def values(inside):
 def trust(inside):
     from openqwen import neurons
 
-    print("trust: correlation of a neuron's words, read from the weights, with what switching it off really does, by layer")
+    print(
+        "trust: correlation of a neuron's words, read from the weights, with what switching it off really does, by layer"
+    )
     print("  ", *[f"{n}: {v:.2f}" for n, v in neurons.trust(inside).items()])
 
 
@@ -120,8 +124,10 @@ def weight(inside, each=8):
             told = neurons.weigh(inside, row["address"], text=text)
             rivals = [r["change"] for r in told["rivals"]]
             own.append(told["change"])
-            print(f"  {row['address']:16} {row['token']!r:14} lift {row['lift']:6} change {told['change']:.1e} "
-                  f"beats {told['beats']} of {len(rivals)}, places that flip {told['flips']}")
+            print(
+                f"  {row['address']:16} {row['token']!r:14} lift {row['lift']:6} change {told['change']:.1e} "
+                f"beats {told['beats']} of {len(rivals)}, places that flip {told['flips']}"
+            )
             if len(rivals) >= 4:
                 beats.append((told["beats"], len(rivals), told["change"] / max(np.median(rivals), 1e-9)))
         # the same question for neurons drawn from all that ran: first against their equals, then as a plain size
@@ -136,8 +142,10 @@ def weight(inside, each=8):
     for name, rows, sizes in (("found", beats, own), ("drawn by lot", chance, anyone)):
         won, of = sum(r[0] for r in rows), max(1, sum(r[1] for r in rows))
         times = np.median([r[2] for r in rows]) if rows else float("nan")
-        print(f"weight: {len(sizes)} neurons {name}: median change {np.median(sizes):.1e}; {len(rows)} of them have equals, "
-              f"change more than {won} of {of} ({won / of:.0%}), {times:.1f} times the equals' median")
+        print(
+            f"weight: {len(sizes)} neurons {name}: median change {np.median(sizes):.1e}; {len(rows)} of them have equals, "
+            f"change more than {won} of {of} ({won / of:.0%}), {times:.1f} times the equals' median"
+        )
 
 
 def words(inside):
@@ -156,7 +164,10 @@ def experts(inside):
         return
     told = neurons.callers(inside, LANGUAGES, limit=3)
     for name, rows in told["texts"].items():
-        print(f"experts: {name:8} calls {told['called'][name]:.0%} of all; its own:", *[f"{r['address']} {r['share']}" for r in rows])
+        print(
+            f"experts: {name:8} calls {told['called'][name]:.0%} of all; its own:",
+            *[f"{r['address']} {r['share']}" for r in rows],
+        )
 
 
 def main():

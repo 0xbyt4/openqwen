@@ -113,7 +113,9 @@ def hunt(lab, messages, word, off, settings, emit, stop):
         raise HuntError("Choose a word of the answer that the model shall forget.")
     off = lab.check(off)
     if timed := next((a for a in off if "@" in a), None):
-        raise HuntError(f"{timed} is at work only for a time. The hunt tries its parts on whole texts and knows no times: put it back first.")
+        raise HuntError(
+            f"{timed} is at work only for a time. The hunt tries its parts on whole texts and knows no times: put it back first."
+        )
     with lab.lock:
         Hunt(lab, messages, word, off, settings, emit, stop).go()
 
@@ -160,7 +162,9 @@ class Hunt:
         if (length := len(self.normal.prompt)) > LONGEST:
             raise HuntError(f"This talk has {length} tokens. A hunt can hold {LONGEST}: ask in a new talk.")
         if i is None:
-            raise HuntError(f"Asked again without thinking and without chance, the model does not say {self.word}. There is nothing to forget.")
+            raise HuntError(
+                f"Asked again without thinking and without chance, the model does not say {self.word}. There is nothing to forget."
+            )
         self.length = max(CHECKED, i + CHECKED // 2)
         self.normal = self.ask(self.messages, [], self.length)
         self.tell("start", word=self.word, to=self.to, answer=self.normal.text, what=self.settings["what"])
@@ -279,7 +283,9 @@ class Hunt:
                 over.append(True)
 
         settings = {"max_tokens": count, "temperature": 0.0, "thinking": False}
-        self.lab.run(messages, [*self.off, *self.addresses(parts)], settings, hear, Until(self.stop, lambda: bool(over)))
+        self.lab.run(
+            messages, [*self.off, *self.addresses(parts)], settings, hear, Until(self.stop, lambda: bool(over))
+        )
         ids = [e["id"] for e in events if e["event"] == "token"]
         ended = events[-1].get("reason") == "stop"
         return Said(events[0]["ids"], ids, "".join(e.get("text", "") for e in events).strip(), ended)
@@ -475,7 +481,9 @@ class Hunt:
                 for group, table in neurons[n].items():
                     add(table, lambda i, f: Part("neuron", n, group, i, dense, f))
         rows.sort(key=lambda row: -row[0])
-        rows = [row for row in rows if (row[1].kind, row[1].layer, row[1].group, row[1].n) not in taken][: POOL + RESERVE]
+        rows = [row for row in rows if (row[1].kind, row[1].layer, row[1].group, row[1].n) not in taken][
+            : POOL + RESERVE
+        ]
         self.slope = {part: worth for worth, part in rows}
         return [part for _, part in rows]
 
@@ -604,7 +612,9 @@ def sentence(result):
         return said + " But this broke the model: none of the other answers is left either."
     said += " This is the fewest I found, not a proof that fewer cannot do it."
     if result["needed"] and count > 1:
-        said += f" Each of them is needed: with any one put back, {f'{to} does not come' if to else f'{word} comes back'}."
+        said += (
+            f" Each of them is needed: with any one put back, {f'{to} does not come' if to else f'{word} comes back'}."
+        )
     elif count > 1:
         said += " I did not put each one back alone, so some of them may not be needed."
     return said

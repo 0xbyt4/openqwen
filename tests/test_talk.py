@@ -44,7 +44,9 @@ class WordsTest(unittest.TestCase):
         self.assertTrue(all(SHORT <= size <= BLOCK for size in sizes[:-1]))
         for end in whole.cuts[:-1]:
             for more in ([9, 11], [12] * 700):
-                self.assertEqual([c for c in Words(ids[: end + 1] + more).cuts if c <= end], [c for c in whole.cuts if c <= end])
+                self.assertEqual(
+                    [c for c in Words(ids[: end + 1] + more).cuts if c <= end], [c for c in whole.cuts if c <= end]
+                )
 
 
 class TalkTest(unittest.TestCase):
@@ -91,7 +93,13 @@ class TalkTest(unittest.TestCase):
         return {e.get("side"): e for e in events if e["event"] == "end"}
 
     def test_a_talk_that_goes_on(self):
-        for make in (tiny.qwen4, tiny.qwen35, tiny.qwen35_experts, lambda: tiny.qwen4(bits=4), lambda: tiny.qwen35(mx.bfloat16)):
+        for make in (
+            tiny.qwen4,
+            tiny.qwen35,
+            tiny.qwen35_experts,
+            lambda: tiny.qwen4(bits=4),
+            lambda: tiny.qwen35(mx.bfloat16),
+        ):
             lab = Lab("tiny", make(), self.tokenizer, set())
             kinds = (["L4.mlp"], ["L1.attn"], ["norm." + lab.points.norms[None][0]])
             for off in kinds if make is tiny.qwen4 else kinds[:1]:
@@ -103,7 +111,9 @@ class TalkTest(unittest.TestCase):
                         self.assertTrue(any("shift" in e for e in events))
                         for end in self.ends(events).values():
                             whole = events[0]["prompt_tokens"]
-                            self.assertEqual(end["read"] < whole, count > 1 or end["side"] == "changed" and off[0][0] == "n")
+                            self.assertEqual(
+                                end["read"] < whole, count > 1 or end["side"] == "changed" and off[0][0] == "n"
+                            )
 
     def test_the_same_question_with_other_parts_out(self):
         self.ask()
@@ -249,7 +259,14 @@ class TalkTest(unittest.TestCase):
 
     def test_times_and_noise(self):
         """A timed switch leaves no state, but it takes the normal model's up to its first word. Noise is the same however it is cut."""
-        kinds = ["L2.mlp@3-", "L2.mlp@think", "L4.attn@read", "L2.mlp~0.5#7", "L4.mlp~1@2-", "L3.norm.self_attn.indexer.k_layernorm~1"]
+        kinds = [
+            "L2.mlp@3-",
+            "L2.mlp@think",
+            "L4.attn@read",
+            "L2.mlp~0.5#7",
+            "L4.mlp~1@2-",
+            "L3.norm.self_attn.indexer.k_layernorm~1",
+        ]
         for thinking in (False, True):
             for off in kinds:
                 with self.subTest(off, thinking=thinking):
@@ -263,7 +280,12 @@ class TalkTest(unittest.TestCase):
 
     def test_luck_and_length(self):
         self.ask(temperature=1.0, seed=3, max_tokens=8)
-        for settings in ({"seed": 3, "max_tokens": 8}, {"seed": 3, "max_tokens": 4}, {"seed": 3, "max_tokens": 9}, {"seed": 4}):
+        for settings in (
+            {"seed": 3, "max_tokens": 8},
+            {"seed": 3, "max_tokens": 4},
+            {"seed": 3, "max_tokens": 9},
+            {"seed": 4},
+        ):
             with self.subTest(settings):
                 events = self.ask(temperature=1.0, off=["L5.mlp"], **settings)
                 self.same(events, self.fresh(temperature=1.0, off=["L5.mlp"], **settings))

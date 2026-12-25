@@ -91,7 +91,18 @@ class WhenTest(unittest.TestCase):
         }.items():
             self.assertEqual(str(parse(text)), normal)
             self.assertEqual(parse(normal), parse(text))
-        for bad in ["L1@", "L1@-", "L1@0", "L1@9-3", "L1@read3", "L1@read-", "L1@later", "L1@think-", "L1@3@4", "@think"]:
+        for bad in [
+            "L1@",
+            "L1@-",
+            "L1@0",
+            "L1@9-3",
+            "L1@read3",
+            "L1@read-",
+            "L1@later",
+            "L1@think-",
+            "L1@3@4",
+            "@think",
+        ]:
             with self.subTest(bad), self.assertRaises(AddressError):
                 parse(bad)
         for bad in ["L1~", "L1~-1", "L1~1#", "L1*2~1", "L1~1*2", "L1#3"]:
@@ -174,7 +185,10 @@ class WhenTest(unittest.TestCase):
         kept = dict(tiny.nn.utils.tree_flatten(layer.parameters()))
         silence(layer)
         end = by_hand(model, {}, prompt=prompt)[0][3]  # the fourth word of the thought plays `</think>`
-        with mock.patch("openqwen.when.marks", return_value=(1, end)), mock.patch("openqwen.run.marks", return_value=(1, end)):
+        with (
+            mock.patch("openqwen.when.marks", return_value=(1, end)),
+            mock.patch("openqwen.run.marks", return_value=(1, end)),
+        ):
             with mock.patch.object(talk, "BLOCK", len(prompt) - 1):
                 said, chances, times = scores(lab, ["L4@think"], {"thinking": True})
         first = said.index(end)
@@ -207,7 +221,9 @@ class WhenTest(unittest.TestCase):
                         ids = [said[i]]
                     normal = scores(lab, [])[1]
                     self.assertTrue(tiny.same(normal[:3], chances[:3]))
-                    if not off.endswith("k_layernorm"):  # at work only once the text is longer than what the attention may see
+                    if not off.endswith(
+                        "k_layernorm"
+                    ):  # at work only once the text is longer than what the attention may see
                         self.assertFalse(tiny.same(normal[3], chances[3]))
 
     def test_switches_of_several_times_on_one_part(self):
@@ -272,7 +288,10 @@ class WhenTest(unittest.TestCase):
         self.assertEqual(prompt_length(lab, [*PROMPT, 50, 60]), len(PROMPT))
         self.assertEqual(prompt_length(lab, [*PROMPT, 50, *PROMPT[:-1], 60]), 2 * len(PROMPT))
         self.assertGreater(prompt_length(lab, [50, 60]), 2)
-        lab.prompts = [PROMPT, [*PROMPT, 50, 60, 70, *PROMPT]]  # the talk went on, and then the first answer is looked at
+        lab.prompts = [
+            PROMPT,
+            [*PROMPT, 50, 60, 70, *PROMPT],
+        ]  # the talk went on, and then the first answer is looked at
         self.assertEqual(prompt_length(lab, [*PROMPT, 50, 60]), len(PROMPT))
 
     def test_what_a_kept_state_is_good_for(self):

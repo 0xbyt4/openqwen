@@ -15,7 +15,9 @@ from openqwen import guard
 from openqwen.load import load
 
 ASK = [{"role": "user", "content": "What is the capital of France?"}]
-STORY = "The old harbour town woke slowly. A baker carried bread along the wet street, and two gulls fought over a crust. "
+STORY = (
+    "The old harbour town woke slowly. A baker carried bread along the wet street, and two gulls fought over a crust. "
+)
 PUSH = [{"layer": 12, "from": "The weather is nice today.", "to": "Arr, the pirate captain drinks rum!", "strength": 1}]
 
 
@@ -36,7 +38,11 @@ def tell(name, good, more=""):
 def looks(lab):
     """The last layer in a look says what the answer said at that word: normal, with a switch, with a push."""
     middle = lab.anatomy()["model"]["layers"] // 2
-    for name, off, push in (("nothing", [], []), ("a switch", [f"L{middle}.mlp"], []), ("a push", [f"L{middle}.mlp"], PUSH)):
+    for name, off, push in (
+        ("nothing", [], []),
+        ("a switch", [f"L{middle}.mlp"], []),
+        ("a push", [f"L{middle}.mlp"], PUSH),
+    ):
         events = answer(lab, "run", ASK, off, push=push)
         prompt, said = events[0]["ids"], words(events)
         ids, off_by, first = prompt + [w["id"] for w in said], [], 0
@@ -45,7 +51,11 @@ def looks(lab):
             off_by.append(abs(last["p_of_token"] - word["p"]))
             first += last["rank_of_token"] == 0
         text = "".join(w["text"] for w in said)
-        tell(f"look with {name}", max(off_by) < 0.2, f"first in {first} of {len(off_by)}, chances up to {max(off_by):.3f} apart: {text!r}")
+        tell(
+            f"look with {name}",
+            max(off_by) < 0.2,
+            f"first in {first} of {len(off_by)}, chances up to {max(off_by):.3f} apart: {text!r}",
+        )
 
 
 def long_prompt(lab):
@@ -66,18 +76,32 @@ def idle_expert(lab):
     count, called = lab.points.parts[layer]["experts"], set()
     if not count:
         return
-    with lab.points.listening((f"L{layer}.experts", lambda n, v, about: called.update(np.array(about["experts"]).ravel().tolist()))):
+    with lab.points.listening(
+        (f"L{layer}.experts", lambda n, v, about: called.update(np.array(about["experts"]).ravel().tolist()))
+    ):
         answer(lab, "run", ASK)
     idle, busy = min(set(range(count)) - called), min(called)
-    for off, moves in (([f"L{layer}.E{idle}"], False), ([f"L{layer}.E{idle}.N3=8"], False), ([f"L{layer}.E{busy}"], True)):
+    for off, moves in (
+        ([f"L{layer}.E{idle}"], False),
+        ([f"L{layer}.E{idle}.N3=8"], False),
+        ([f"L{layer}.E{busy}"], True),
+    ):
         shifts = [w["shift"] for w in words(answer(lab, "compare", ASK, off), "changed") if "shift" in w]
-        tell(f"{off[0]}, {'called' if moves else 'not called'}", (max(shifts) > 0) == moves, f"moved up to {max(shifts):.4f}")
+        tell(
+            f"{off[0]}, {'called' if moves else 'not called'}",
+            (max(shifts) > 0) == moves,
+            f"moved up to {max(shifts):.4f}",
+        )
 
 
 def same_luck(lab):
     events = answer(lab, "compare", ASK, temperature=1.0, seed=3, thinking=True)
     parted = [e for e in events if e["event"] == "parted"]
-    tell("two equal sides at temperature 1, thinking", not parted, repr("".join(w["text"] for w in words(events, "normal"))))
+    tell(
+        "two equal sides at temperature 1, thinking",
+        not parted,
+        repr("".join(w["text"] for w in words(events, "normal"))),
+    )
 
 
 def two_tokens(lab):
@@ -91,7 +115,10 @@ def two_tokens(lab):
                 built.clear()
                 model._position_ids = model._rope_deltas = None
                 mx.eval(model(mx.array(rows), cache=cache).logits)
-                print(f"      two tokens, {name}, {'with' if cache else 'without'} a cache: {len(built)} masks built", flush=True)
+                print(
+                    f"      two tokens, {name}, {'with' if cache else 'without'} a cache: {len(built)} masks built",
+                    flush=True,
+                )
 
 
 def main():

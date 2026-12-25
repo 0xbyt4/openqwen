@@ -163,20 +163,26 @@ class Lab:
             items = row["heads"] if kind == "head" else experts
             if address.items and address.items[-1] >= items or address.neurons and address.neurons[-1] >= size:
                 raise AddressError(f"{text}: layer {row['n']} does not have that many.")
-            part = {"layer": 0.12, "attn": 0.05, "head": 0.05, "norm": 0.02, "ple": 0.03, "shared": 0.05}.get(kind, 0.06)
+            part = {"layer": 0.12, "attn": 0.05, "head": 0.05, "norm": 0.02, "ple": 0.03, "shared": 0.05}.get(
+                kind, 0.06
+            )
             part *= len(address.items) / items if address.items else 1
             gone += part * (len(address.neurons) / size if kind in NEURONS else 1)
         if address.noise is not None:
             return gone * min(3.0, address.noise / 2)
         return gone * (min(3.0, abs(1 - address.times)) if address.hold is None else 3.0)
 
-    def words(self, messages: list[dict], off: list[str], push: list[dict] = (), thinking: bool = False) -> Iterator[tuple[str, float, bool, str]]:
+    def words(
+        self, messages: list[dict], off: list[str], push: list[dict] = (), thinking: bool = False
+    ) -> Iterator[tuple[str, float, bool, str]]:
         """The words with their chance, whether they are thought, and their own time. A word is spoiled only by what is at work on it."""
         question = messages[-1]["content"].lower()
         answer = next((a for key, a in ANSWERS.items() if key in question), OTHER)
         changes = [(text, parse(text).when, self._gone(text)) for text in off]
         try:
-            changes += [(f"push {p['layer']} {p['to']}", time_of(p["when"]) if p.get("when") else None, 0.1) for p in push]
+            changes += [
+                (f"push {p['layer']} {p['to']}", time_of(p["when"]) if p.get("when") else None, 0.1) for p in push
+            ]
         except WhenError as error:
             raise AddressError(f"A push: {error}") from error
         chance = random.Random(zlib.crc32(repr((question, sorted(text for text, _, _ in changes))).encode()))
@@ -200,7 +206,9 @@ class Lab:
         for event in self._events(messages, off, settings, stop):
             emit(event)
 
-    def compare(self, messages: list[dict], off: list[str], settings: dict, emit: Callable, stop: threading.Event) -> None:
+    def compare(
+        self, messages: list[dict], off: list[str], settings: dict, emit: Callable, stop: threading.Event
+    ) -> None:
         """Both sides, one word each in turn."""
         sides = {
             "normal": self._events(messages, [], {**settings, "push": []}, stop),
@@ -239,15 +247,29 @@ class Lab:
         prompt = [number(w) for m in messages for w in re.findall(r"\S+\s*", m["content"])]
         yield {"event": "start", "prompt_tokens": len(prompt), "ids": prompt}
         began, count, reason = time.monotonic(), 0, "stop"
-        for text, p, thinking, when in self.words(messages, off, settings.get("push", []), settings.get("thinking", False)):
+        for text, p, thinking, when in self.words(
+            messages, off, settings.get("push", []), settings.get("thinking", False)
+        ):
             if stop.is_set() or count >= settings["max_tokens"]:
                 reason = "stopped" if stop.is_set() else "length"
                 break
             time.sleep(PAUSE)
             rest = random.Random(zlib.crc32(text.encode()) + count).sample(WORDS, 4)
-            top = [[text, p]] + [[" " + w, (1 - p) * share] for w, share in zip(rest, (0.4, 0.2, 0.1, 0.05), strict=True)]
+            top = [[text, p]] + [
+                [" " + w, (1 - p) * share] for w, share in zip(rest, (0.4, 0.2, 0.1, 0.05), strict=True)
+            ]
             called = {"calls": drawn(count, "prose", [text])[0].ravel().tolist()} if settings.get("calls") else {}
-            yield {"event": "token", "i": count, "id": number(text), "text": text, "thinking": thinking, "p": p, "top": top, "when": when, **called}
+            yield {
+                "event": "token",
+                "i": count,
+                "id": number(text),
+                "text": text,
+                "thinking": thinking,
+                "p": p,
+                "top": top,
+                "when": when,
+                **called,
+            }
             count += 1
         yield {"event": "end", "reason": reason, "seconds": time.monotonic() - began, "tokens": count}
 
@@ -290,9 +312,19 @@ class Lab:
             time.sleep(PAUSE)
             limit = ladder[min(7, max(0, round(chance.gauss(1 + row["n"] / 10, 1))))]
             emit({"event": "limit", "n": row["n"], "limit": limit, "kept": [[limit or 16.0, 0.4 if limit else 0.9]]})
-        emit({"event": "end", "reason": "stopped" if stop.is_set() else "stop", "words": len(tokens) - start, "normal": 1.0, "seconds": 1.0})
+        emit(
+            {
+                "event": "end",
+                "reason": "stopped" if stop.is_set() else "stop",
+                "words": len(tokens) - start,
+                "normal": 1.0,
+                "seconds": 1.0,
+            }
+        )
 
-    def damage(self, messages: list[dict], off: list[str], settings: dict, emit: Callable, stop: threading.Event) -> None:
+    def damage(
+        self, messages: list[dict], off: list[str], settings: dict, emit: Callable, stop: threading.Event
+    ) -> None:
         """Rows that rise at the last changed layer, with invented numbers."""
         gone, count = self.check(off), len(self.tree["layers"])
         push = settings.get("push", [])
@@ -302,26 +334,62 @@ class Lab:
         first, last = min(rows, default=1), max(rows, default=1)
         said = ["".join(t for t, *_ in islice(self.words(messages, a, b), 16)) for a, b in (([], ()), (off, push))]
         ways = ["all", "question", "answer", "attn", "mlp"]
-        faint = "This damage is small, and the rows jump about. (Invented: this is a stand-in.)" if gone < 0.06 else None
+        faint = (
+            "This damage is small, and the rows jump about. (Invented: this is a stand-in.)" if gone < 0.06 else None
+        )
         emit({"event": "start", "healthy": said[0], "broken": said[1], "moved": 0.5, "words": [], "asked": [], "question_ends": 0,
               "faint": faint, "layers": list(range(1, count + 1)), "ways": ways, "ids": []})  # fmt: skip
         for n in range(1, count + 1):
             for way in ways:
                 if stop.is_set():
-                    emit({"event": "end", "reason": "stopped", "seconds": 1.0, "whole_from": None, "too_late_from": None})
+                    emit(
+                        {"event": "end", "reason": "stopped", "seconds": 1.0, "whole_from": None, "too_late_from": None}
+                    )
                     return
                 time.sleep(PAUSE / 5)
                 luck = random.Random(repr((off, n, way))).random() * 0.1
                 done = 0.0 if n < first else 1.0 if n >= last else (n - first + 1) / (last - first + 1)
-                part = {"all": done, "question": done * max(0.0, 1 - (n - last) / 12), "answer": done * min(1.0, n / count)}.get(way, luck * 3)
-                emit({"event": "place", "layer": n, "way": way, "recovered": part if part in (0.0, 1.0) else part - luck, "right": 0, "of": 16})
-        emit({"event": "end", "reason": "done", "seconds": 1.0, "whole_from": last, "too_late_from": min(count, last + 11)})
+                part = {
+                    "all": done,
+                    "question": done * max(0.0, 1 - (n - last) / 12),
+                    "answer": done * min(1.0, n / count),
+                }.get(way, luck * 3)
+                emit(
+                    {
+                        "event": "place",
+                        "layer": n,
+                        "way": way,
+                        "recovered": part if part in (0.0, 1.0) else part - luck,
+                        "right": 0,
+                        "of": 16,
+                    }
+                )
+        emit(
+            {
+                "event": "end",
+                "reason": "done",
+                "seconds": 1.0,
+                "whole_from": last,
+                "too_late_from": min(count, last + 11),
+            }
+        )
 
-    def heal(self, messages: list[dict], off: list[str], settings: dict, emit: Callable, stop: threading.Event, layer: int, way: str) -> None:
+    def heal(
+        self,
+        messages: list[dict],
+        off: list[str],
+        settings: dict,
+        emit: Callable,
+        stop: threading.Event,
+        layer: int,
+        way: str,
+    ) -> None:
         """Healed behind the last changed layer, spoiled before it."""
         self.check([*off, f"L{layer}"])
         late = all(parse(a).layers[-1] <= layer for a in off) and way == "all"
-        self.run(messages, [] if late else off, {**settings, "push": [] if late else settings.get("push", [])}, emit, stop)
+        self.run(
+            messages, [] if late else off, {**settings, "push": [] if late else settings.get("push", [])}, emit, stop
+        )
 
     def transplant(
         self, giver: str, taker: str, settings: dict, emit: Callable, stop: threading.Event, words: int, take: object, layers: list | None, follow: bool | None, off: list[str]
@@ -331,9 +399,21 @@ class Lab:
         count = len(self.tree["layers"])
         layers = layers or list(range(1, count + 1))
         self.check([f"L{n}" for n in layers])
-        a, b = ([t for t, *_ in islice(self.words([{"role": "user", "content": q}], off), words)] for q in (giver, taker))
+        a, b = (
+            [t for t, *_ in islice(self.words([{"role": "user", "content": q}], off), words)] for q in (giver, taker)
+        )
         follow = not isinstance(take, dict) if follow is None else follow
-        emit({"event": "start", "giver": "".join(a), "taker": "".join(b), "between": 1.0, "follow": follow, "places": [], "layers": layers})
+        emit(
+            {
+                "event": "start",
+                "giver": "".join(a),
+                "taker": "".join(b),
+                "between": 1.0,
+                "follow": follow,
+                "places": [],
+                "layers": layers,
+            }
+        )
         for n in layers:
             if stop.is_set():
                 break
@@ -341,7 +421,17 @@ class Lab:
             says = "taker" if n < count * 0.45 or a == b else "giver" if n > count * 0.7 else "other"
             cut = min(len(a), 2 + n % 4)
             text = "".join({"taker": b, "giver": a, "other": a[:cut] + b[cut:]}[says])
-            emit({"event": "place", "layer": n, "text": text, "says": says, "at": 0, "like_giver": n / count, "like_taker": 1 - n / count})
+            emit(
+                {
+                    "event": "place",
+                    "layer": n,
+                    "text": text,
+                    "says": says,
+                    "at": 0,
+                    "like_giver": n / count,
+                    "like_taker": 1 - n / count,
+                }
+            )
         emit({"event": "end", "reason": "stopped" if stop.is_set() else "done", "seconds": 1.0})
 
     def hunt(
@@ -351,11 +441,25 @@ class Lab:
         self.check(off)
         said = "".join(text for text, *_ in self.words(messages, off))
         if word.lower() not in said.lower():
-            raise AddressError(f"Asked again from the start, the model does not say {word}. There is nothing to forget.")
+            raise AddressError(
+                f"Asked again from the start, the model does not say {word}. There is nothing to forget."
+            )
         chance, last, runs = random.Random(word), len(self.tree["layers"]), 0
-        kind = {"heads": "attn.H{}", "experts": "E{}"}.get(settings["what"], "E7.N{}" if self.tree["layers"][0]["experts"] else "N{}")
+        kind = {"heads": "attn.H{}", "experts": "E{}"}.get(
+            settings["what"], "E7.N{}" if self.tree["layers"][0]["experts"] else "N{}"
+        )
         parts = [f"L{n}." + kind.format(chance.randrange(4)) for n in sorted(chance.sample(range(1, last + 1), 3))]
-        emit({"event": "hunt", "step": "start", "runs": 0, "word": word, "to": settings["to"], "answer": said, "what": settings["what"]})
+        emit(
+            {
+                "event": "hunt",
+                "step": "start",
+                "runs": 0,
+                "word": word,
+                "to": settings["to"],
+                "answer": said,
+                "what": settings["what"],
+            }
+        )
         for count, p in [(0, 0.97), (1, 0.71), (4, 0.18), (3, 0.24)]:
             for n in range(last, 0, -1):
                 if stop.is_set():
@@ -366,18 +470,46 @@ class Lab:
             about = {"count": count, "set": parts[:count], "p": p, "says": "teapot", "met": p < 0.3, "careful": 0}
             emit({"event": "hunt", "step": "try", "runs": runs, **about})
         note = "This is a stand-in: nothing was hunted, and the numbers are invented."
-        end = {"event": "hunted", "word": word, "to": settings["to"], "before": said, "runs": runs, "seconds": 1.0, "note": note}
+        end = {
+            "event": "hunted",
+            "word": word,
+            "to": settings["to"],
+            "before": said,
+            "runs": runs,
+            "seconds": 1.0,
+            "note": note,
+        }
         if stop.is_set():
             emit({**end, "reason": "stopped"})
             return
         after = "".join(text for text, *_ in self.words(messages, parts))
         after = re.sub(re.escape(word), settings["to"] or "teapot", after, flags=re.IGNORECASE)
         other = {"question": "What do bees make?", "before": "Honey", "after": "Honey", "same": True, "kept": True}
-        others = [other, {"question": "What is 7 plus 5?", "before": "12", "after": "teapot", "same": False, "kept": False}]
-        found = {"set": parts, "after": after, "ended": True, "checked": 12, "needed": True, "others": others, "others_read": 16}
+        others = [
+            other,
+            {"question": "What is 7 plus 5?", "before": "12", "after": "teapot", "same": False, "kept": False},
+        ]
+        found = {
+            "set": parts,
+            "after": after,
+            "ended": True,
+            "checked": 12,
+            "needed": True,
+            "others": others,
+            "others_read": 16,
+        }
         emit({**end, "reason": "found", **found, "plain": {"places": 300, "flips": 4, "moved": 0.01}, "also": []})
 
-    def gaze(self, tokens: list[int], position: int, off: list[str], layer: int | None, head: int | None, texts: bool, **_: object) -> dict:
+    def gaze(
+        self,
+        tokens: list[int],
+        position: int,
+        off: list[str],
+        layer: int | None,
+        head: int | None,
+        texts: bool,
+        **_: object,
+    ) -> dict:
         self.check(off)
         linear = layer is not None and self.tree["layers"][layer - 1]["attention"] == "linear"
         chance = random.Random(repr((tokens[position], layer, head)))
@@ -387,35 +519,67 @@ class Lab:
         words = [NAMES.get(t, "?") for t in tokens]
         full = sum(row["attention"] == "full" for row in self.tree["layers"])
         answer = {"at": position - 1, "said": words[position], "layer": layer, "head": head, "check": 0.0}
-        answer |= {"looked": [x / whole for x in looked], "fetched": [chance.random() ** 6 for _ in looked], "note": "Drawn by lot: this is a stand-in."}
+        answer |= {
+            "looked": [x / whole for x in looked],
+            "fetched": [chance.random() ** 6 for _ in looked],
+            "note": "Drawn by lot: this is a stand-in.",
+        }
         if texts:
             answer |= {"texts": words, "kinds": "f" + "".join("w" if re.search(r"\w", w) else "m" for w in words[1:])}
         if layer is None:
             return answer | {"kind": "all", "full": full, "linear": len(self.tree["layers"]) - full}
         count = self.tree["layers"][layer - 1]["heads"]
-        heads = [{"head": h, "top": chance.randrange(position), "share": chance.random(), "part": 1 / count} for h in range(count)]
+        heads = [
+            {"head": h, "top": chance.randrange(position), "share": chance.random(), "part": 1 / count}
+            for h in range(count)
+        ]
         gone = [[position // 3, position // 2]] if position > 60 and not linear else []
         for p in range(*(gone[0] if gone else (0, 0))):
             answer["looked"][p] = answer["fetched"][p] = 0.0
         heads = [row | {"off": f"L{layer}.attn.H{row['head']}" in off} for row in heads]
         return answer | {"kind": "linear" if linear else "full", "left_out": gone, "heads": heads, "sum": 0.1}
 
-    def mattered(self, tokens: list[int], position: int, off: list[str], places: list[int] | None = None, **about: object) -> dict:
+    def mattered(
+        self, tokens: list[int], position: int, off: list[str], places: list[int] | None = None, **about: object
+    ) -> dict:
         self.check(off)
         chance = random.Random(tokens[position])
         places = places or chance.sample(range(position), min(12, position))
-        rows = [{"place": p, "p": chance.random() * 0.8, "moved": chance.random() ** 3, "lot": k > 8} for k, p in enumerate(places)]
+        rows = [
+            {"place": p, "p": chance.random() * 0.8, "moved": chance.random() ** 3, "lot": k > 8}
+            for k, p in enumerate(places)
+        ]
         about = {key: about.get(key) for key in ("layer", "head")}
-        return about | {"p": 0.8, "rows": rows, "places": position, "without": 0.5, "note": "Drawn by lot: this is a stand-in."}
+        return about | {
+            "p": 0.8,
+            "rows": rows,
+            "places": position,
+            "without": 0.5,
+            "note": "Drawn by lot: this is a stand-in.",
+        }
 
     def habits(self) -> dict:
         chance, names = random.Random(5), ["first", "itself", "before", "back 2", "after", "same", "marks"]
         rows = [chance.choice(self.tree["layers"]) for _ in range(24)]
         found = [
-            {"layer": row["n"], "head": chance.randrange(row["heads"]), "habit": names[k % 7], "share": 0.95 - k / 50, "low": 0.4, "high": 1.0, "even": 0.02}
+            {
+                "layer": row["n"],
+                "head": chance.randrange(row["heads"]),
+                "habit": names[k % 7],
+                "share": 0.95 - k / 50,
+                "low": 0.4,
+                "high": 1.0,
+                "even": 0.02,
+            }
             for k, row in enumerate(rows)
         ]
-        return {"heads": found, "asked": sum(row["heads"] for row in self.tree["layers"]), "texts": 3, "drawn": 2, "note": "Drawn by lot: this is a stand-in."}
+        return {
+            "heads": found,
+            "asked": sum(row["heads"] for row in self.tree["layers"]),
+            "texts": 3,
+            "drawn": 2,
+            "note": "Drawn by lot: this is a stand-in.",
+        }
 
     def map_experts(self, folder: str, emit: Callable, stop: threading.Event) -> None:
         """A map drawn by lot, in which some experts like one kind of text or word."""
@@ -429,7 +593,9 @@ class Lab:
             time.sleep(PAUSE)
             words = re.findall(r"\s*(?:[\u4e00-\u9fff]|[^\W\u4e00-\u9fff]+|[^\w\s])", text.body)
             weights = np.tile(np.linspace(0.3, 0.05, 8), (len(words), 40, 1))
-            atlas.keep(folder, text, words, range(1, 41), 256, drawn(len(text.key + text.body), text.kind, words), weights)
+            atlas.keep(
+                folder, text, words, range(1, 41), 256, drawn(len(text.key + text.body), text.kind, words), weights
+            )
             done += 1
             emit({"event": "progress", "read": done, "of": of})
         emit({"event": "end", "reason": "stop" if done == of else "stopped", "read": done, "of": of})
@@ -462,7 +628,9 @@ def likings() -> tuple[np.ndarray, np.ndarray]:
     """How much each of the stand-in's experts is asked for, and the one kind of text or word that it likes (-1: none)."""
     luck = np.random.default_rng(1)
     kinds = len(atlas.KINDS) + 2
-    return luck.normal(0, 1.3, (40, 256)), np.where(luck.random((40, 256)) < 0.12, luck.integers(0, kinds, (40, 256)), -1)
+    return luck.normal(0, 1.3, (40, 256)), np.where(
+        luck.random((40, 256)) < 0.12, luck.integers(0, kinds, (40, 256)), -1
+    )
 
 
 def drawn(seed: int, kind: str, words: list[str]) -> np.ndarray:

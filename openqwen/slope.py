@@ -37,11 +37,15 @@ class Trail:
 
     def step(self, n, state):
         """The state after layer n (from 1), from the state before it."""
-        self.inside.points.at("words", self.tokens, start=0)  # noise hangs on a word's place, and the model's own call is not used here
+        self.inside.points.at(
+            "words", self.tokens, start=0
+        )  # noise hangs on a word's place, and the model's own call is not used here
         layer = self.model.layers[n - 1]
         mask = None if layer.is_linear or state.shape[1] == 1 else "causal"
         rows = state.shape[0]
-        places = self.places if rows == self.tokens.shape[0] else mx.broadcast_to(self.places[:1], (rows, state.shape[1]))
+        places = (
+            self.places if rows == self.tokens.shape[0] else mx.broadcast_to(self.places[:1], (rows, state.shape[1]))
+        )
         if self.streams > 1:
             tokens = self.tokens if rows == self.tokens.shape[0] else mx.broadcast_to(self.tokens[:1], places.shape)
             return layer(state, tokens, mask=mask, cache=None, position_ids=places)

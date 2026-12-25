@@ -45,7 +45,10 @@ class Inside:
         model's 16 bits: what one neuron does is often smaller than the rounding of 16 bits, and would drown in it.
         """
         model = self.model
-        places = model._position_ids, model._rope_deltas  # the model remembers these from a talk; a look must not disturb it
+        places = (
+            model._position_ids,
+            model._rope_deltas,
+        )  # the model remembers these from a talk; a look must not disturb it
         model._position_ids = model._rope_deltas = None
         try:
             end = []  # the hidden state in the form that the output layer reads, one stream in every model
@@ -100,10 +103,7 @@ def as_tokens(inside, tokens):
     tokens = [int(t) for t in tokens]
     cut = max(0, len(tokens) - LONGEST)
     tokens = tokens[:LONGEST]
-    kinds = [
-        FRAME if i == 0 or t in special else kind_of(inside.word(t))
-        for i, t in enumerate(tokens)
-    ]
+    kinds = [FRAME if i == 0 or t in special else kind_of(inside.word(t)) for i, t in enumerate(tokens)]
     return Text(tokens, kinds, cut)
 
 

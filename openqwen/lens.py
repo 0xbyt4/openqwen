@@ -41,7 +41,9 @@ def look(lab, tokens, position, off=()):
         if not mx.isfinite(chances.sum()).item():
             raise ReadError(TOO_LARGE)
         before = length(parts[n]["before"])
-        idle = mx.array_equal(states[n], parts[n]["before"]).item()  # the layer is off: what its parts did was thrown away
+        idle = mx.array_equal(
+            states[n], parts[n]["before"]
+        ).item()  # the layer is off: what its parts did was thrown away
         row = {"n": n, "top": top_words(inside, chances)}
         row["rank_of_token"] = None if said is None else int((chances > chances[said]).sum())
         row["p_of_token"] = None if said is None else float(chances[said])

@@ -51,7 +51,9 @@ class Store:
                     raise Taken(name)
             item = {"name": name, "saved": time.time(), "value": value}
             part = path.with_suffix(f".{os.getpid()}.{time.monotonic_ns()}.part")
-            part.write_text(json.dumps(item), "utf-8")  # plain ASCII: half a letter, as a cut can leave it, has no UTF-8
+            part.write_text(
+                json.dumps(item), "utf-8"
+            )  # plain ASCII: half a letter, as a cut can leave it, has no UTF-8
             part.replace(path)
         return item
 

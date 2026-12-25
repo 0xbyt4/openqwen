@@ -21,7 +21,9 @@ class Part:
 
     kind: str  # "neuron", "head" or "expert"
     layer: int
-    group: int  # for a neuron: 0 in a dense part, SHARED, or the expert's number; for a head or an expert: its own number
+    group: (
+        int  # for a neuron: 0 in a dense part, SHARED, or the expert's number; for a head or an expert: its own number
+    )
     n: int = 0
     dense: bool = True
     times: float = 0.0
@@ -127,7 +129,9 @@ class Trial:
         read = []
         for i in range(0, len(ends), 64):  # a row of scores has 250,000 numbers
             rows, spots, asked = zip(*ends[i : i + 64])
-            read += _read(self.inside.readout.scores(settled[mx.array(rows), mx.array(spots)]).astype(mx.float32), asked)
+            read += _read(
+                self.inside.readout.scores(settled[mx.array(rows), mx.array(spots)]).astype(mx.float32), asked
+            )
         read = iter(read)
         return [[_worst([next(read) for _ in place.asked], place.want) for place in self.places] for _ in sets]
 
@@ -166,9 +170,7 @@ def _read(scores, asked):
     ids = mx.array([[*a, *[a[0]] * (width - len(a))] for a in asked])
     mine = mx.take_along_axis(scores, ids, axis=-1).max(axis=-1)
     others = mx.put_along_axis(scores, ids, mx.array(-FAR), axis=-1)
-    chance = mx.sigmoid(
-        mx.logsumexp(mx.where(others == -FAR, scores, -FAR), axis=-1) - mx.logsumexp(others, axis=-1)
-    )
+    chance = mx.sigmoid(mx.logsumexp(mx.where(others == -FAR, scores, -FAR), axis=-1) - mx.logsumexp(others, axis=-1))
     parts = mine - others.max(axis=-1), chance, mx.argmax(scores, axis=-1)
     mx.eval(parts)
     return list(zip(*(a.tolist() for a in parts)))

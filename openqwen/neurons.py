@@ -208,7 +208,9 @@ def _like(inside, limit, off, address=""):
     group, n = one_neuron(inside, address)
     found = pushes.closest(inside, pushes.direction(inside, group, n), limit + 1)
     rows, _ = _push_rows(inside, [f for f in found if f[:2] != (group, n)][:limit], limit)
-    note = f"Neurons that write in the direction of {address}, or against it where the cosine is below zero. " + STRAIGHT
+    note = (
+        f"Neurons that write in the direction of {address}, or against it where the cosine is below zero. " + STRAIGHT
+    )
     return {"neurons": rows, "scanned": total(inside), "left_out": {}, "note": note}
 
 
@@ -224,7 +226,13 @@ def _single(inside, limit, off, layer=0, experts=None):
         note += f" Only {len(experts)} of {count} experts and the shared one were read."
     found = pushes.single_minded(inside, layer, limit, experts)
     rows = [
-        {"address": g.address(n), "value": round(v, 1), "token": inside.word(w), "where": None, "sign": 1 if v > 0 else -1}
+        {
+            "address": g.address(n),
+            "value": round(v, 1),
+            "token": inside.word(w),
+            "where": None,
+            "sign": 1 if v > 0 else -1,
+        }
         for g, n, v, w in found
     ]
     parts = inside.points.parts[layer]
@@ -266,7 +274,10 @@ def describe(lab, address):
     top = sorted(fired, key=lambda i: -abs(seen[i]["value"]))[:5]
     own, level = usual(inside, group)
     inside_text = [i for i, w in enumerate(seen) if w["kind"] != FRAME]
-    note = "`up` holds while its value is above zero; below zero the two lists change places. " + STRAIGHT.split(" With")[0]
+    note = (
+        "`up` holds while its value is above zero; below zero the two lists change places. "
+        + STRAIGHT.split(" With")[0]
+    )
     if not fired:
         note += " Its expert was not called once on the ordinary text."
     return {

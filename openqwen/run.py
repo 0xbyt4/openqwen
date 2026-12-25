@@ -98,7 +98,11 @@ class Answer:
         self.key = lab.talk.key(switches.texts, rest, self.pairs)
         heat = self.settings["temperature"]
         self.luck = (heat, self.settings["seed"] if heat else 0)
-        self.name = None if self.key in (None, ONCE) else (self.key, self.words.packed, self.luck, self.settings["max_tokens"], self.settings["calls"])
+        self.name = (
+            None
+            if self.key in (None, ONCE)
+            else (self.key, self.words.packed, self.luck, self.settings["max_tokens"], self.settings["calls"])
+        )
         self.watch = Watch(lab.points)  # it only reads, so it is not in the key
         self.watching = self.watch.pairs if self.settings["calls"] else []
         self.cache = None
@@ -151,7 +155,9 @@ class Answer:
             "seconds": round(seconds, 3),
             "tokens": count,
             "read": len(self.words.ids) - reading.kept if reading else 0,  # tokens of the prompt that had to be read
-            "from_layer": reading.from_layer if reading else 1,  # the first layer that had to be computed for most of them
+            "from_layer": reading.from_layer
+            if reading
+            else 1,  # the first layer that had to be computed for most of them
             "again": self.known is not None,
         }
 

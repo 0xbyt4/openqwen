@@ -54,7 +54,10 @@ def main():
             good = shown is None or same(shown, said[side])
             failed += not good
             if not good:
-                print(f"DIFFERS {row['title']}, {side}: the page shows {shown!r}, the model said {said[side]!r}", flush=True)
+                print(
+                    f"DIFFERS {row['title']}, {side}: the page shows {shown!r}, the model said {said[side]!r}",
+                    flush=True,
+                )
         print(f"{row['title']}: done", flush=True)
     print(f"{len(rows)} entries, {failed} answers differ")
     sys.exit(1 if failed or not rows else 0)

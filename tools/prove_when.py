@@ -83,7 +83,9 @@ class ProofOfTime(Proof):
         off, changes = cases[-1]
         cut = len(prompt) - 1
         got, _ = self.answer([f"{off}@answer"], block=cut)
-        self.tell(f"{off}@answer, prompt cut before its last word", got, self.by_hand(prompt, len(got), changes, 0, cut))
+        self.tell(
+            f"{off}@answer, prompt cut before its last word", got, self.by_hand(prompt, len(got), changes, 0, cut)
+        )
 
     def differs(self, name, a, b):
         same = bool(mx.array_equal(a, b))
@@ -116,7 +118,9 @@ class ProofOfTime(Proof):
             drawn = [(after - before).flatten() for before, after in (whole, parts)]
             alike = (mx.inner(*drawn) / mx.linalg.norm(drawn[0]) / mx.linalg.norm(drawn[1])).item()
             self.failed += alike < 0.99
-            print(f"{'ok  ' if alike >= 0.99 else 'FAIL'} the draw with the prompt in blocks of {block}: {alike:.4f} alike")
+            print(
+                f"{'ok  ' if alike >= 0.99 else 'FAIL'} the draw with the prompt in blocks of {block}: {alike:.4f} alike"
+            )
         if streams > 1:
             self.streams(prompt, streams)
 

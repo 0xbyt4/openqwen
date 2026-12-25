@@ -14,7 +14,9 @@ from openqwen.switches import Switches
 from openqwen.talk import Talk
 from openqwen.when import Clock
 
-FREED = 1 << 30  # bytes of freed memory that MLX may hold back for its next step. Without a limit it holds back many gigabytes
+FREED = (
+    1 << 30
+)  # bytes of freed memory that MLX may hold back for its next step. Without a limit it holds back many gigabytes
 TYPES = ("qwen3_5", "qwen3_5_moe", "qwen4_exp", "qwen4_moe")
 BUFFERS = ("layer_multipliers", "ngram_heads_offsets", "ngram_heads_vocab_sizes")
 

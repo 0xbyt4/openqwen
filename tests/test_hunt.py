@@ -48,7 +48,10 @@ class HuntTest(unittest.TestCase):
         return events[-1]
 
     def test_a_found_set_takes_the_word_out_of_a_real_answer(self):
-        for name, model, kinds in [("qwen4", tiny.qwen4(bits=4), ["neurons", "experts"]), ("dense", tiny.qwen35(), ["heads"])]:
+        for name, model, kinds in [
+            ("qwen4", tiny.qwen4(bits=4), ["neurons", "experts"]),
+            ("dense", tiny.qwen35(), ["heads"]),
+        ]:
             lab = Lab("tiny", model, self.tokenizer, set())
             word = self.answer(lab=lab).split()[0]
             for what in kinds:
@@ -144,7 +147,15 @@ class HuntTest(unittest.TestCase):
             self.hunt(word)
 
     def test_a_broken_model_is_no_success(self):
-        result = {"reason": "found", "word": "Paris", "to": None, "set": ["L1.attn.H8"], "ended": True, "needed": True, "checked": 1}
+        result = {
+            "reason": "found",
+            "word": "Paris",
+            "to": None,
+            "set": ["L1.attn.H8"],
+            "ended": True,
+            "needed": True,
+            "checked": 1,
+        }
         others = [{"kept": False}, {"kept": False}]
         self.assertIn("broke the model", sentence({**result, "others": others}))
         self.assertNotIn("broke the model", sentence({**result, "others": [*others, {"kept": True}]}))
@@ -156,7 +167,13 @@ class HuntTest(unittest.TestCase):
             self.assertIsNone(still(word, text))
 
     def test_mistakes_are_sentences(self):
-        for word, settings in [("Paris", {}), ("", {}), ("w5", {"what": "layers"}), ("w5", {"to": "?"}), ("w5", {"x": 1})]:
+        for word, settings in [
+            ("Paris", {}),
+            ("", {}),
+            ("w5", {"what": "layers"}),
+            ("w5", {"to": "?"}),
+            ("w5", {"x": 1}),
+        ]:
             with self.subTest(word, **settings), self.assertRaises(HuntError):
                 self.hunt(word, **settings)
         with self.assertRaises(AddressError):

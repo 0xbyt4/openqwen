@@ -30,7 +30,10 @@ def expert_sets():
 
 class Trials(unittest.TestCase):
     def test_a_batch_says_what_the_switches_say(self):
-        places = [Place.after(tiny.TOKENS[:14], (7, 90), False), Place.answer(tiny.TOKENS[:6], [(i,) for i in tiny.TOKENS[6:9]])]
+        places = [
+            Place.after(tiny.TOKENS[:14], (7, 90), False),
+            Place.answer(tiny.TOKENS[:6], [(i,) for i in tiny.TOKENS[6:9]]),
+        ]
         models = [("dense", tiny.qwen35(), DENSE), ("experts", tiny.qwen35_experts(), expert_sets())]
         models += [("qwen4", tiny.qwen4(), expert_sets()), ("qwen4 in 4 bits", tiny.qwen4(bits=4), expert_sets())]
         for name, model, sets in models:
@@ -67,10 +70,14 @@ class Trials(unittest.TestCase):
             plain = Trial(inside, places).tryout([[]])
             for parts, look in zip(expert_sets(), looks):
                 for place, mine in zip(places, look):
-                    end = inside.forward(place.tokens, off=[*off, *(q.address for q in parts)], logits=True, fine=True)[-1]
+                    end = inside.forward(place.tokens, off=[*off, *(q.address for q in parts)], logits=True, fine=True)[
+                        -1
+                    ]
                     end = np.array(end.astype(mx.float32))
                     with self.subTest(off=off, parts=[p.address for p in parts]):
-                        self.assertAlmostEqual(mine.margin, np.delete(end, [7, 90]).max() - max(end[7], end[90]), delta=2e-3)
+                        self.assertAlmostEqual(
+                            mine.margin, np.delete(end, [7, 90]).max() - max(end[7], end[90]), delta=2e-3
+                        )
             self.assertNotAlmostEqual(looks[0][0].margin, plain[0][0].margin, places=2)
 
 

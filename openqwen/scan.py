@@ -195,5 +195,3 @@ def layer_level(inside, layer, kind):
         return float(np.sqrt(np.mean(np.concatenate(squares)))) if squares else 0.0
 
     return inside.kept_or(("level", layer, kind), make)
-
-

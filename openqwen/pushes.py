@@ -172,5 +172,3 @@ def single_minded(inside, layer, limit, experts=None):
 def _letter_words(inside):
     size = min(inside.readout.vocab, len(inside.tokenizer))
     return mx.array([i for i in range(size) if len(w := inside.word(i).strip()) >= 3 and w.isalpha()])
-
-

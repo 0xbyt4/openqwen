@@ -83,7 +83,10 @@ class Lens(unittest.TestCase):
     def test_numbers_that_grow_too_large_are_told(self):
         off = ["L1-4*1000000"] * 7
         ins = inside(tiny.qwen4())
-        for read in (lambda: lens.look(ins, tiny.TOKENS, 9, off), lambda: neurons.find(ins, "text", off=off, text=TEXT)):
+        for read in (
+            lambda: lens.look(ins, tiny.TOKENS, 9, off),
+            lambda: neurons.find(ins, "text", off=off, text=TEXT),
+        ):
             with self.assertRaisesRegex(ReadError, "too large"):
                 read()
 
@@ -184,12 +187,16 @@ class Pushes(unittest.TestCase):
                 for n in range(1, ins.layers + 1):
                     for group in scan.groups_of(ins, n):
                         ways = np.array(pushes.slopes(ins)[n - 1][:, None] * scan.columns(ins, group))
-                        cosine = np.array(target) @ ways / np.linalg.norm(ways, axis=0) / np.linalg.norm(np.array(target))
+                        cosine = (
+                            np.array(target) @ ways / np.linalg.norm(ways, axis=0) / np.linalg.norm(np.array(target))
+                        )
                         rows += [(group.address(i), c) for i, c in enumerate(cosine)]
                 best = sorted(rows, key=lambda r: -abs(r[1]))[:20]
                 found = pushes.closest(ins, target, 20)
                 every = dict(rows)
-                np.testing.assert_allclose([every[g.address(n)] for g, n, _ in found], [c for *_, c in found], atol=1e-4)
+                np.testing.assert_allclose(
+                    [every[g.address(n)] for g, n, _ in found], [c for *_, c in found], atol=1e-4
+                )
                 np.testing.assert_allclose([abs(c) for *_, c in found], [abs(c) for _, c in best], atol=1e-4)
 
     def test_words_of_a_neuron(self):

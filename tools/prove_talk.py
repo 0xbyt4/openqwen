@@ -93,7 +93,10 @@ class Proof:
         kinds = {}
         for name in self.lab.talk.items:
             kinds[name[0]] = kinds.get(name[0], 0) + 1
-        print(f"     kept: {self.lab.talk.bytes() / 1e6:.0f} MB of {self.lab.talk.limit / 1e6:.0f} MB in {kinds}", flush=True)
+        print(
+            f"     kept: {self.lab.talk.bytes() / 1e6:.0f} MB of {self.lab.talk.limit / 1e6:.0f} MB in {kinds}",
+            flush=True,
+        )
         self.blocks(messages)
 
     def blocks(self, messages):
@@ -118,7 +121,9 @@ class Proof:
         before = mx.get_active_memory()
         self.lab.talk.clear()
         mx.clear_cache()
-        print(f"     memory in use {before / 1e9:.2f} GB, after clear {mx.get_active_memory() / 1e9:.2f} GB, peak {mx.get_peak_memory() / 1e9:.2f} GB")
+        print(
+            f"     memory in use {before / 1e9:.2f} GB, after clear {mx.get_active_memory() / 1e9:.2f} GB, peak {mx.get_peak_memory() / 1e9:.2f} GB"
+        )
 
 
 def main():

@@ -40,7 +40,9 @@ def estimate(lab):
     mx.reset_peak_memory()
     before, began = mx.get_active_memory(), time.perf_counter()
     _, neurons = trial.gains([], [[1.0]])
-    print(f"one pass back, {len(tokens)} tokens: {time.perf_counter() - began:.1f} s, {(mx.get_peak_memory() - before) / 1e9:.2f} GB more")
+    print(
+        f"one pass back, {len(tokens)} tokens: {time.perf_counter() - began:.1f} s, {(mx.get_peak_memory() - before) / 1e9:.2f} GB more"
+    )
     dense = not inside.points.parts[1]["experts"]
     rows = [
         (float(table[0, i]), Part("neuron", n, group, int(i), dense))
@@ -55,10 +57,14 @@ def estimate(lab):
         real = [looks[0].margin - base for looks in trial.tryout([[part] for _, part in some])]
         took = time.perf_counter() - began
         slopes = [slope for slope, _ in some]
-        print(f"{name}: correlation of slope and real change {np.corrcoef(slopes, real)[0, 1]:.2f}, 32 sets in {took:.1f} s")
+        print(
+            f"{name}: correlation of slope and real change {np.corrcoef(slopes, real)[0, 1]:.2f}, 32 sets in {took:.1f} s"
+        )
     for k in (1, 4, 16, 64, 256):
         margin = trial.tryout([[part for _, part in rows[:k]]])[0][0].margin
-        print(f"{k} largest off: slopes say {sum(s for s, _ in rows[:k]):.1f}, really {margin - base:.1f} of the {-base:.1f} needed")
+        print(
+            f"{k} largest off: slopes say {sum(s for s, _ in rows[:k]):.1f}, really {margin - base:.1f} of the {-base:.1f} needed"
+        )
 
 
 def main():
@@ -99,7 +105,9 @@ def main():
             print(f"  {result['set'][:12]}\n  before: {result['before']!r}\n  after:  {result['after']!r}")
         if kept:
             plain = result["plain"]
-            print(f"  other answers still there: {sum(kept)} of {len(kept)}; plain text: {plain['flips']} of {plain['places']} words changed")
+            print(
+                f"  other answers still there: {sum(kept)} of {len(kept)}; plain text: {plain['flips']} of {plain['places']} words changed"
+            )
     print(f"\npeak {mx.get_peak_memory() / 1e9:.1f} GB")
 
 

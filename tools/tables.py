@@ -27,8 +27,14 @@ def name_of(row):
 
 def table(rows, heat=0):
     """name -> {kind: (right, asked)}, and under `marks` {kind: {mark: count, "of": asked}}"""
-    rows = list({(r["ask"], name_of(r), r.get("heat", 0), r.get("seed", 0)): r for r in rows}.values())  # asked twice: the later one
-    whole = {r["ask"] for r in rows if name_of(r) == "whole" and not r.get("heat") and rule_of(r["ask"]) and rule_of(r["ask"])(r["said"])}
+    rows = list(
+        {(r["ask"], name_of(r), r.get("heat", 0), r.get("seed", 0)): r for r in rows}.values()
+    )  # asked twice: the later one
+    whole = {
+        r["ask"]
+        for r in rows
+        if name_of(r) == "whole" and not r.get("heat") and rule_of(r["ask"]) and rule_of(r["ask"])(r["said"])
+    }
     out = {}
     for r in rows:
         if r.get("heat", 0) != heat or r["ask"] not in ASKS:
@@ -59,7 +65,9 @@ def main():
     for name, t in all_of.items():
         right = " ".join(f"{k[:5]} {a}/{b}" for k, (a, b) in t["right"].items())
         speaker = " ".join(
-            f"{k} {m['of']}:{m.get('machine', 0)}m {m.get('person', 0)}p" for k, m in t["marks"].items() if k in ("day", "life", "self")
+            f"{k} {m['of']}:{m.get('machine', 0)}m {m.get('person', 0)}p"
+            for k, m in t["marks"].items()
+            if k in ("day", "life", "self")
         )
         total = {x: sum(m.get(x, 0) for m in t["marks"].values()) for x in ("stuck", "silent", "script", "doubt")}
         print(

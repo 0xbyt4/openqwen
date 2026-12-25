@@ -10,7 +10,9 @@ from pathlib import Path
 
 from openqwen import memory
 
-CACHE = 1 << 30  # bytes that MLX may keep for its next arrays. Without a limit it kept more than twice what a search needed.
+CACHE = (
+    1 << 30
+)  # bytes that MLX may keep for its next arrays. Without a limit it kept more than twice what a search needed.
 
 
 def run(lab, job: dict, emit: Callable[[dict], None], stop: threading.Event) -> None:
@@ -76,8 +78,12 @@ def main(pipe: Connection, folder: str, stand_in: bool, cpu: bool) -> None:
         "run": lambda job: run(lab, job, send, stop),
         "sober": lambda job: lab.sober(job["tokens"], job["start"], job["part"], send, stop),
         "damage": lambda job: lab.damage(job["messages"], job["off"], job["settings"], send, stop),
-        "heal": lambda job: lab.heal(job["messages"], job["off"], job["settings"], send, stop, layer=job["layer"], way=job["way"]),
-        "transplant": lambda job: lab.transplant(job["giver"], job["taker"], job["settings"], send, stop, **job["about"]),
+        "heal": lambda job: lab.heal(
+            job["messages"], job["off"], job["settings"], send, stop, layer=job["layer"], way=job["way"]
+        ),
+        "transplant": lambda job: lab.transplant(
+            job["giver"], job["taker"], job["settings"], send, stop, **job["about"]
+        ),
         "map": lambda job: lab.map_experts(job["folder"], send, stop),
         "weigh": lambda job: lab.weigh_experts(job["folder"], job["group"], send, stop),
     }

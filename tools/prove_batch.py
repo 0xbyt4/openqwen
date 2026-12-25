@@ -68,10 +68,16 @@ def main():
         sets = [[], [Part("neuron", 3, 0, 2438)]]
 
     sizes = inside.points.parts
-    sets = [s for s in sets if all(p.layer <= inside.layers and p.n < sizes[p.layer]["neurons"] and p.group < (experts or 1) for p in s)]
+    sets = [
+        s
+        for s in sets
+        if all(p.layer <= inside.layers and p.n < sizes[p.layer]["neurons"] and p.group < (experts or 1) for p in s)
+    ]
 
     if args.only in (None, "layers"):
-        print("One layer, the same state: 8 rows against 1, 1 row twice, last against first of the 8, words with other experts")
+        print(
+            "One layer, the same state: 8 rows against 1, 1 row twice, last against first of the 8, words with other experts"
+        )
         for n in range(1, inside.layers + 1):
             state = trial.kept[n - 1]
             (one,), called = walk(state, n, n, [], 1)
@@ -79,17 +85,24 @@ def main():
             (many,), called_many = walk(mx.tile(state, (8, 1, 1)), n, n, [], 8)
             kind = "linear" if inside.model.model.layers[n - 1].is_linear else "full"
             moved = others(called[0], called_many[0]) if called else 0
-            print(f"  L{n} {kind}: {apart(many[:1], one):.1e}  {apart(again, one):.1e}  {apart(many[7:], many[:1]):.1e}  {moved}", flush=True)
+            print(
+                f"  L{n} {kind}: {apart(many[:1], one):.1e}  {apart(again, one):.1e}  {apart(many[7:], many[:1]):.1e}  {moved}",
+                flush=True,
+            )
     if args.only in (None, "sets"):
         for parts in sets:
-            print([p.address for p in parts], "margin with 1, 2, 8, 17 rows:", [margin(parts, r) for r in (1, 2, 8, 17)])
+            print(
+                [p.address for p in parts], "margin with 1, 2, 8, 17 rows:", [margin(parts, r) for r in (1, 2, 8, 17)]
+            )
             first = begin(parts)
             one, called = walk(trial.kept[first - 1], first, inside.layers, parts, 1)
             many, called_many = walk(mx.tile(trial.kept[first - 1], (8, 1, 1)), first, inside.layers, parts, 8)
             line = []
             for i, (a, b) in enumerate(zip(one, many)):
                 moved = others(called[i], called_many[i]) if called else 0
-                line.append(f"L{first + i} {apart(b[:1], a):.0e}" + (f" ({moved} words with other experts)" if moved else ""))
+                line.append(
+                    f"L{first + i} {apart(b[:1], a):.0e}" + (f" ({moved} words with other experts)" if moved else "")
+                )
             print("   ", ", ".join(line), flush=True)
     if args.only in (None, "shakes"):
         for parts in sets:

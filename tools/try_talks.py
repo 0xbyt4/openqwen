@@ -29,7 +29,13 @@ MAKES = {
 def switch(luck, lab, qwen4):
     count, experts = len(lab.points.parts), lab.points.parts[1]["experts"]
     n = luck.randint(1, count)
-    wheres = [f"L{n}", f"L{n}-{luck.randint(n, count)}.attn", f"L{n}.mlp", f"L{n}.attn.H1", f"L{n}.norm.{luck.choice(lab.points.norms[n])}"]
+    wheres = [
+        f"L{n}",
+        f"L{n}-{luck.randint(n, count)}.attn",
+        f"L{n}.mlp",
+        f"L{n}.attn.H1",
+        f"L{n}.norm.{luck.choice(lab.points.norms[n])}",
+    ]
     wheres += [f"norm.{lab.points.norms[None][0]}"] + (["L2.ple"] if qwen4 else [])
     wheres += [f"L{n}.E2", f"L{n}.E1.route", f"L{n}.S.N3", f"L{n}.E1-3.N5"] if experts else [f"L{n}.N7"]
     where = luck.choice(wheres)
@@ -67,13 +73,23 @@ def main():
             lab.talk = Talk(lab.language_model, lab.points, luck.choice([200_000, 1_000_000, 3_000_000]))
         talk = [say("user", text(5, 90, 300))]
         for _ in range(9):
-            off = [] if luck.random() < 0.35 else [switch(luck, lab, name.startswith("qwen4")) for _ in range(luck.choice([1, 1, 2, 3]))]
-            settings = {"max_tokens": luck.choice([1, 3, 6]), "calls": bool(experts) and luck.random() < 0.6, "thinking": luck.random() < 0.3}
+            off = (
+                []
+                if luck.random() < 0.35
+                else [switch(luck, lab, name.startswith("qwen4")) for _ in range(luck.choice([1, 1, 2, 3]))]
+            )
+            settings = {
+                "max_tokens": luck.choice([1, 3, 6]),
+                "calls": bool(experts) and luck.random() < 0.6,
+                "thinking": luck.random() < 0.3,
+            }
             if luck.random() < 0.2:
                 settings |= {"temperature": 1.0, "seed": luck.randrange(3)}
             if luck.random() < 0.2:
                 push = {"layer": luck.randint(1, layers), "from": "w20 w21", "to": "w50 w60 w61", "strength": 2}
-                settings["push"] = [push | ({"when": luck.choice(["answer", "2-", "read"])} if luck.random() < 0.5 else {})]
+                settings["push"] = [
+                    push | ({"when": luck.choice(["answer", "2-", "read"])} if luck.random() < 0.5 else {})
+                ]
             call = compare if luck.random() < 0.7 else run
             got = told(call, lab, talk, off, settings)
             kept, lab.talk = lab.talk, Talk(lab.language_model, lab.points)

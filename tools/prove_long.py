@@ -79,13 +79,20 @@ def by_hand(lab):
 
 def compared(a, b):
     chances = [mx.softmax(x, axis=-1, precise=True) for x in (a, b)]
-    return {"same_bits": bool(mx.array_equal(a, b)), "moved": (mx.abs(chances[0] - chances[1]).sum(axis=-1) / 2).max().item()}
+    return {
+        "same_bits": bool(mx.array_equal(a, b)),
+        "moved": (mx.abs(chances[0] - chances[1]).sum(axis=-1) / 2).max().item(),
+    }
 
 
 def prove(lab, tokens, tell, done=()):
     talk = question(lab, tokens)
     ids = _prompt(lab, talk, False)
-    indexers = [layer.self_attn.indexer for layer in lab.language_model.model.layers if "self_attn" in layer and "indexer" in layer.self_attn]
+    indexers = [
+        layer.self_attn.indexer
+        for layer in lab.language_model.model.layers
+        if "self_attn" in layer and "indexer" in layer.self_attn
+    ]
     budget = indexers[0].token_budget if indexers else None
     alone, words = scores(lab, ids)
     about = {"tokens": len(ids), "sparse_from": budget}
@@ -123,7 +130,15 @@ def prove(lab, tokens, tell, done=()):
     lab.talk.clear()
     fresh = answer(off)
     bare = [[{k: v for k, v in e.items() if k not in SPENT} for e in events] for events in (kept, fresh)]
-    tell({"check": "kept", **about, "same_events": bare[0] == bare[1], "from_layer": kept[-1]["from_layer"], "read": [kept[-1]["read"], fresh[-1]["read"]]})
+    tell(
+        {
+            "check": "kept",
+            **about,
+            "same_events": bare[0] == bare[1],
+            "from_layer": kept[-1]["from_layer"],
+            "read": [kept[-1]["read"], fresh[-1]["read"]],
+        }
+    )
 
 
 def main():

@@ -26,7 +26,13 @@ from mlx_vlm.models.qwen4_exp.language import Qwen4ExpBatchInvariantForward
 BLOCK = 512  # the most tokens that are read at once, between two looks at `stop`
 SHORT = 64  # a turn that begins sooner than this after a cut makes no cut: small blocks read slowly
 LIMIT = 1_000_000_000  # bytes for all that is kept. A load counts 1.5 GB for work: this, and two answers on their way
-FREE = ("max_tokens", "temperature", "seed", "thinking", "calls")  # three choose words, one is seen in the prompt's words, one only reads
+FREE = (
+    "max_tokens",
+    "temperature",
+    "seed",
+    "thinking",
+    "calls",
+)  # three choose words, one is seen in the prompt's words, one only reads
 EVENT = 1500  # about the bytes of one event of an answer
 NORMAL = "normal"
 ONCE = "once"  # a run of which nothing is kept, but that can begin where the normal model was
@@ -48,7 +54,10 @@ class Words:
                 self.cuts.append(i)
                 begin = i
         before = [end for end in self.cuts if len(turns) > 1 and end <= turns[-2]]
-        self.moments = {*self.cuts[-1:], *before[-1:]}  # worth keeping: the last cut, and the last one before the newest question
+        self.moments = {
+            *self.cuts[-1:],
+            *before[-1:],
+        }  # worth keeping: the last cut, and the last one before the newest question
         self.cuts.append(len(ids))
 
     def upto(self, end):
@@ -85,7 +94,9 @@ class Said:
         self.reason = reason
         self.end = end  # the word that was drawn last: the one that ends an answer is in no event
         self.first = first  # the scores of the first word
-        self.hidden = hidden  # for each word after it, the state before the model's last step: far smaller than the scores
+        self.hidden = (
+            hidden  # for each word after it, the state before the model's last step: far smaller than the scores
+        )
 
     def scores(self, model, place):
         return self.first if place == 0 else scores_after(model, self.hidden[place - 1])
@@ -224,7 +235,9 @@ class Reading:
         model, last = self.model, end == len(self.words.ids)
         lower = self.from_layer - 1 if self.shared and end <= self.shared[0] else 0
         model._position_ids, model._rope_deltas = self.places
-        for cache in self.caches[:lower]:  # they are not filled, but the model reads its place in the text from one of them
+        for cache in self.caches[
+            :lower
+        ]:  # they are not filled, but the model reads its place in the text from one of them
             if hasattr(cache, "offset"):
                 cache.offset = begin
         watching = self.watching if last and not lower else ()
