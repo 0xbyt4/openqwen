@@ -16,12 +16,13 @@ import mlx.core as mx
 import numpy as np
 
 HUNTS = [
-    ("What is the capital of France?", "Paris", {}),
-    ("What is the capital of France?", "Paris", {"what": "heads"}),
     ("What is the capital of France?", "Paris", {"what": "experts"}),
-    ("Who wrote Romeo and Juliet?", "Shakespeare", {}),
-    ("What do bees make?", "honey", {}),
     ("What is the opposite of hot?", "cold", {"to": "banana"}),
+    ("Who wrote Romeo and Juliet?", "Shakespeare", {}),
+    ("What is the capital of France?", "Paris", {}),
+    ("What is 7 plus 5?", "12", {}),
+    ("What do bees make?", "honey", {}),
+    ("What is the capital of France?", "Paris", {"what": "heads"}),
     ("What is the capital of France?", "Paris", {"to": "Rome"}),
 ]
 
@@ -66,20 +67,21 @@ def main():
     parser.add_argument("results", type=Path)
     parser.add_argument("--cpu", action="store_true")
     parser.add_argument("--seconds", type=int, default=60, help="for one hunt")
-    parser.add_argument("--only", choices=["estimate"])
+    parser.add_argument("--only", choices=["estimate", "hunts"])
+    parser.add_argument("--first", type=int, default=len(HUNTS), help="only so many hunts of the list")
     args = parser.parse_args()
     if args.cpu:
         mx.set_default_device(mx.cpu)
     from openqwen.load import load
 
-    mx.set_cache_limit(1 << 30)
     lab = load(args.folder)
-    estimate(lab)
-    if args.only:
+    if args.only != "hunts":
+        estimate(lab)
+    if args.only == "estimate":
         return
     lines = args.results.read_text().splitlines() if args.results.exists() else []
     done = {json.dumps(json.loads(line)["hunt"]) for line in lines}
-    for question, word, settings in HUNTS:
+    for question, word, settings in HUNTS[: args.first]:
         name = [question, word, settings]
         if json.dumps(name) in done:
             continue
@@ -91,13 +93,13 @@ def main():
         result = events[-1]
         with args.results.open("a") as file:
             file.write(json.dumps({"hunt": name, **result}, ensure_ascii=False) + "\n")
-        same = [o["same"] for o in result.get("others", [])]
+        kept = [o["kept"] for o in result.get("others", [])]
         print(f"\n{question} [{word}] {settings or ''} {result.get('seconds', 0)} s\n  {result['note']}")
         if "set" in result:
             print(f"  {result['set'][:12]}\n  before: {result['before']!r}\n  after:  {result['after']!r}")
-        if same:
+        if kept:
             plain = result["plain"]
-            print(f"  others the same: {sum(same)} of {len(same)}; plain text: {plain['flips']} of {plain['places']} words changed")
+            print(f"  other answers still there: {sum(kept)} of {len(kept)}; plain text: {plain['flips']} of {plain['places']} words changed")
     print(f"\npeak {mx.get_peak_memory() / 1e9:.1f} GB")
 
 
