@@ -289,6 +289,8 @@ dialog::backdrop { background: rgb(8 16 20 / .5); }
 .gaze.asking { opacity: .75; }
 .gaze-row { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 6px; }
 .gaze-row .gap { flex: 1; }
+.gaze-row:first-child { position: relative; padding-right: 58px; }
+.gaze-close { position: absolute; right: 0; top: 0; }
 .gaze select { font: inherit; font-size: 12.5px; color: inherit; background: var(--lift); border: 1px solid var(--line); border-radius: 5px; padding: 2px 4px; max-width: 150px; }
 .gaze .check { font-size: 12.5px; margin-left: 6px; }
 .gaze-note { font-size: 12.5px; }
