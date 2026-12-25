@@ -101,6 +101,10 @@ the experts stay sober. A range means each member by itself. In Qwen4 each of th
 size: its streams point different ways (cosine 0.18 to 0.32 from layer 4 to 37), and 0.5 on each came out behind the model's last mixer as 0.45 to
 0.60 up to layer 28 and 0.33 to 0.41 after it; one draw for all four as 0.69 to 0.81 and 0.55 to 0.68.
 
+How much is much: one layer alone takes a lot (half of an answer's words were lost at 2 to 4 on Qwen4, at 1 to 2 on the small model), all layers together
+little, and about the same in both models. Over the whole model 0.15 leaves nearly every answer in good sense, 0.2 brings slips, loops and odd claims, at 0.25
+few sentences hold, at 0.3 none did.
+
 A draw depends on the seed, the part and the token's place in the text, nothing else. So a recipe gives the same answer again, blocks do not matter,
 and the seed of `settings` (the luck of the words) has no part in it. The library itself rounds differently in other blocks.
 
