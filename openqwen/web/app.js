@@ -69,7 +69,7 @@ const experts = new Experts($("experts-box"), {
     S.busy = { stop: () => call("POST", "/api/stop", {}).catch(say) };
     drawBusy();
     try {
-      for await (const e of events(body, undefined, path)) { if (e.event === "error") throw new Error(e.text); each(e); }
+      for await (const e of events({ ...body, folder: S.model.folder }, undefined, path)) { if (e.event === "error") throw new Error(e.text); each(e); }
     } finally { S.busy = null; drawBusy(); experts.update(); }
   },
 });

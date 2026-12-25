@@ -18,6 +18,7 @@ from openqwen.store import KINDS, NAME_LIMIT, Store
 WEB = Path(__file__).parent / "web"
 BODY_LIMIT = 8_000_000
 READS = ("neuron", "look", "gaze", "mattered", "habits")  # jobs that the page sends by itself while the person looks around
+SHORT = (*READS, "find", "left")  # over soon: another question waits for them. "left": an answer that nobody listens to any more
 TYPES = {".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml"}
 SAFE = {
     "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
@@ -170,8 +171,7 @@ class Model:
     def ask(self, job: dict) -> Iterator[dict | None]:
         """Send one job and give its messages as they come; None about once a second while there is nothing to tell."""
         with self.lock:
-            # A question must not be refused for what is over soon: a look, a search, an answer that nobody listens to any more.
-            self.lock.wait_for(lambda: self.state != "running" or self.job in ("run", "hunt", ""), timeout=60)
+            self.lock.wait_for(lambda: self.state != "running" or self.job not in SHORT, timeout=60)
             self.notice()
             if self.state == "loading":
                 raise Refused("The model is still loading.")
