@@ -8,8 +8,10 @@ import numpy as np
 
 from openqwen import gaze, habits
 from openqwen.inside import Inside
-from tests import tiny
-from tests.test_look import inside
+from openqwen.when import Clock
+from tests import test_run, tiny
+from tests.test_look import in_float32, inside
+from tests.test_when import scores
 
 TOKENS = tiny.TOKENS * 3
 AT = 60  # the said word; the model stands at the word before it
@@ -251,6 +253,42 @@ class Asked(unittest.TestCase):
             gaze.mattered(ins, TOKENS, AT, places=[AT])
         with self.assertRaises(gaze.GazeError):
             gaze.gaze(ins, [1] * (gaze.LONGEST + 1), 5)
+
+
+class Times(unittest.TestCase):
+    """Switches that are at work only in their time, when the text is read again from its middle or without one of its words."""
+
+    @classmethod
+    def setUpClass(cls):
+        test_run.RunTest.setUpClass()
+        cls.lab = staticmethod(lambda model: test_run.RunTest.lab_of(in_float32(model)))
+
+    OFF = ["L2@think", "L3.attn@2-", "L1.attn.H1-2@3", "L3.norm.self_attn.q_norm@2-4", "L4.norm.linear_attn.norm@2-", "L2.mlp~0.5#7@2-"]
+
+    def test_the_chance_is_the_one_of_the_answer(self):
+        lab = self.lab(tiny.qwen4())
+        push = [{"layer": 2, "from": "a b c", "to": "d e f", "strength": 3.0, "when": "3-"}]
+        said, chances, _ = scores(lab, self.OFF, {"push": push, "max_tokens": 6})
+        for i in range(1, 6):
+            for layer in (None, 3, 4):
+                with self.subTest(word=i, layer=layer):
+                    at = len(test_run.PROMPT) + i
+                    found = gaze.mattered(lab, test_run.PROMPT + said, at, self.OFF, push, len(test_run.PROMPT), layer=layer, places=[2])
+                    self.assertAlmostEqual(found["p"], chances[i][said[i]].item(), delta=1e-4)
+            self.assertLess(gaze.gaze(lab, test_run.PROMPT + said, at, self.OFF, push, len(test_run.PROMPT))["check"], 1e-2)
+
+    def test_a_missing_word_does_not_move_the_times(self):
+        lab, off = self.lab(tiny.qwen4()), self.OFF[:-1]
+        said = scores(lab, off, {"max_tokens": 6})[0]
+        prompt, i = test_run.PROMPT, 4
+        found = gaze.mattered(lab, prompt + said, len(prompt) + i, off, start=len(prompt), places=[3])["rows"][0]["p"]
+        short = prompt[:3] + prompt[4:]
+        pairs = lab.listeners(off, Clock(lab, short))
+        model = lab.language_model
+        model._position_ids = model._rope_deltas = None
+        with lab.points.listening(*pairs):
+            plain = mx.softmax(model(mx.array([short + said[:i]]), cache=model.make_cache()).logits[0, -1])
+        self.assertAlmostEqual(found, plain[said[i]].item(), delta=1e-4)
 
 
 if __name__ == "__main__":

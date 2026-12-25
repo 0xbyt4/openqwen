@@ -31,7 +31,8 @@ import numpy as np
 from mlx_vlm.models.qwen3_5.gated_delta import _compute_g_beta
 
 from openqwen.inside import FRAME, MARK, WORD, inside_of, kind_of
-from openqwen.push import pushes
+from openqwen.push import Changed
+from openqwen.when import Retold
 
 LONGEST = 6000  # tokens of a text
 BLOCK = 512  # tokens read at once, as an answer does
@@ -108,8 +109,8 @@ def _way_back(u, size, piece):
 class Reading:
     """One pass over a text, with what is needed to say for each place in the window what every head looked at."""
 
-    def __init__(self, inside, tokens, changes, first, last):
-        self.inside, self.tokens, self.changes = inside, tokens, changes
+    def __init__(self, inside, tokens, changes, first, last, clock=None):
+        self.inside, self.tokens, self.changes, self.clock = inside, tokens, changes, clock
         self.first, self.last = first, last  # the places that can be asked for, both included
         self.size = len(tokens)
         self.modules = {
@@ -362,6 +363,8 @@ class Glance:
         reading, module = self.reading, self.reading.modules[n]
         x = reading.inputs[n][self.t]
         z = module.in_proj_z(x[None, None]).reshape(1, 1, *y.shape)
+        if reading.clock is not None:
+            reading.clock.stand(self.t)
         with reading.inside.points.listening(*reading.changes):
             return module.norm(y[None, None].astype(x.dtype), z)[0, 0].astype(mx.float32)
 
@@ -495,11 +498,13 @@ def read(lab, tokens, position, off=(), push=(), start=None):
     kept = inside.kept.get("gaze")
     if kept is None or kept[0] != key or not kept[1].first <= at <= kept[1].last:
         inside.kept.pop("gaze", None)  # its memory goes back before the next one takes its own
-        changes = [*inside.changes(list(off)), *(pushes(lab, list(push)) if push else ())]
+        changed = Changed(list(off), list(push))
+        clock = None if lab is inside else Retold(lab, tokens, start)
+        changes = list(inside.changes(changed.off) if clock is None else lab.listeners(changed, clock))
         first = max(0, min(at, (start or position) - 1))
         if at - first >= WINDOW:
             first = at - WINDOW // 2
-        reading = Reading(inside, tokens, changes, first, min(len(tokens) - 1, first + WINDOW - 1))
+        reading = Reading(inside, tokens, changes, first, min(len(tokens) - 1, first + WINDOW - 1), clock)
         inside.kept["gaze"] = kept = key, reading
     return kept[1].look(at)
 
@@ -570,9 +575,9 @@ def _heads(reading, glance, layer, shares, fetched):
 def mattered(lab, tokens, position, off=(), push=(), start=None, layer=None, head=None, places=None, seconds=SECONDS):
     """The chance of the said word when one earlier word cannot be seen, for the words that fetched most (or for `places`).
 
-    With all layers the words are the ones that were looked at most, and no signs of the chat. A head or a layer: only it is blind for the word, and only while it leads to the said word. Its other weights grow to fill the gap, as in
-    the model itself. All layers: the text without that token. A few words drawn by lot stand beside them (`lot`): what they move is the
-    size below which a number says nothing.
+    A head or a layer: only it is blind for the word, and only while it leads to the said word. Its other weights grow to fill the gap, as in
+    the model itself. All layers: the text without that token; the words tried are then the ones that were looked at most, and no signs of
+    the chat. A few words drawn by lot stand beside them (`lot`): what they move is the size below which a number says nothing.
     """
     if not 1 <= position < len(tokens):
         raise GazeError("There is no said word at this place.")
@@ -626,8 +631,14 @@ class Taken:
         if stop > self.done:
             self.places = _run(self.reading, self.tokens[self.done : stop], self.cache, self.places)[1]
             self.done = stop
-        rest = self.tokens[stop:place] + self.tokens[place + 1 :]
-        return _run(self.reading, rest, [_copy(c) for c in self.cache], self.places)[0]
+        rest, clock = self.tokens[stop:place] + self.tokens[place + 1 :], self.reading.clock
+        try:
+            if clock is not None:
+                clock.gone = place
+            return _run(self.reading, rest, [_copy(c) for c in self.cache], self.places)[0]
+        finally:
+            if clock is not None:
+                clock.gone = None
 
 
 class Trial:
