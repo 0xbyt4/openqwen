@@ -29,8 +29,8 @@ QUESTIONS = [
     "What is the capital of France? Answer in one short sentence.",
     "Write one sentence about a cat that is afraid of a cucumber.",
 ]
-COLOURS = "red blue green yellow white black purple orange brown grey pink silver golden".split()
-THINGS = "kite lamp drum chair clock sail bell ladder kettle violin basket mirror helmet carpet anchor".split()
+COLOURS = ["red", "blue", "green", "yellow", "white", "black", "purple", "orange", "brown", "grey", "pink", "silver", "golden"]
+THINGS = ["kite", "lamp", "drum", "chair", "clock", "sail", "bell", "ladder", "kettle", "violin", "basket", "mirror", "helmet", "carpet", "anchor"]
 
 
 def answer(lab, question, most=24):

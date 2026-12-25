@@ -305,7 +305,7 @@ def marks(lab):
 
 def remember(lab, prompt):
     """A prompt that ran, so that `prompt_length` knows it again."""
-    lab.prompts = [p for p in lab.prompts if p != prompt][1 - KEPT :] + [prompt]
+    lab.prompts = [*[p for p in lab.prompts if p != prompt][1 - KEPT :], prompt]
 
 
 def prompt_length(lab, ids):

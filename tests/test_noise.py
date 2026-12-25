@@ -120,7 +120,7 @@ class NoiseTest(unittest.TestCase):
         same(["L2~3", "L2"], ["L2"])
         same(["L4.S.N3~3", "L4.S.N3"], ["L4.S.N3"])
         same(["L4.E2.route~3", "L4.E2.route"], ["L4.E2.route"])
-        before, after = measured(self.lab, "L4.shared", ["L4.S.N10-19~0.1", "L4.S.N10-19=8"])
+        _, after = measured(self.lab, "L4.shared", ["L4.S.N10-19~0.1", "L4.S.N10-19=8"])
         self.assertAlmostEqual(after[:, 10:20].mean(), 8, delta=0.3)
         self.assertAlmostEqual(after[:, 10:20].std(), 0.8, delta=0.15)
 

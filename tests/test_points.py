@@ -28,7 +28,7 @@ class PointsTest(unittest.TestCase):
 
                 def read(name, value, about):
                     asked[name] = asked.get(name, 0) + 1
-                    mx.eval(value, [v for v in about.values()])
+                    mx.eval(value, list(about.values()))
 
                 with points.listening((points.names, read)):
                     heard = tiny.forward(model, block=block)
@@ -99,7 +99,7 @@ class PointsTest(unittest.TestCase):
         experts = (experts * about["scores"][..., None]).sum(-2)
         shared, more = got["L3.shared"]
         shared = more["scale"] * (shared @ layer.mlp.shared_expert.down_proj.weight.T)
-        out, gates = got["L3.mlp.out"]
+        out, _ = got["L3.mlp.out"]
         self.assertTrue(mx.allclose(out, experts + shared, atol=1e-4))
         heads = got["L3.attn.heads"][0]
         attention = heads.reshape(*heads.shape[:2], -1) @ layer.self_attn.o_proj.weight.T

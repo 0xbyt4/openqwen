@@ -44,3 +44,6 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["B023"]  # listeners made in a loop are used up in the same turn of it
 "openqwen/neurons.py" = ["B023"]  # the same: a scan reads one layer and is done with its listener
+"openqwen/slope.py" = ["B023"]  # the same: one layer's pass back is over before the next layer begins
+"openqwen/hunt.py" = ["B023"]  # `add` makes its parts at once
+"openqwen/push.py" = ["B023"]  # `once` works its array out at once

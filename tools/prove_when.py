@@ -101,7 +101,7 @@ class ProofOfTime(Proof):
             ratio = mx.linalg.norm(after - before, axis=-1) / mx.linalg.norm(before, axis=-1)
             sizes.append((ratio.min().item(), ratio.max().item()))
         low, high = min(s[0] for s in sizes), max(s[1] for s in sizes)
-        good = 0.4 < low and high < 0.6
+        good = low > 0.4 and high < 0.6
         self.failed += not good
         print(f"{'ok  ' if good else 'FAIL'} ~0.5 at each layer, word and stream: {low:.3f} to {high:.3f} of the state")
         n = len(self.model.model.layers) // 2
