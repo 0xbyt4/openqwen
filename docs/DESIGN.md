@@ -307,6 +307,9 @@ from these files without the model, so the map can be read while the model answe
   in the place of the model's own answer. (In the place of a person's message the chances of a chat model mean little.) It does the same with
   three draws of as many experts of the same layers that are together called as often on all words (`busy`), and three that are called as often on
   the group's own words (`alike`). Only a group that does more harm than both, and far more on its own kind than elsewhere, is called real.
+- *Measured on Qwen4* (4 bits): without the 72 French experts the right next word gets 0.05 times its chance in French and 1.00 times elsewhere;
+  without the 772 for code 0.26 and 0.99; without the 329 Chinese 0.58 and 0.98. The one expert that is called for nearly every French word
+  can go alone: French stays. Watching the calls costs an answer 0.8 ms a word (3.5%).
 
 ## The hunt
 
