@@ -356,6 +356,19 @@ dialog::backdrop { background: rgb(8 16 20 / .5); }
 .hunt-two .changed b, .hunt-others .now { color: var(--off); }
 .hunt-others { display: grid; grid-template-columns: minmax(90px, 2fr) 3fr; gap: 3px 12px; font-size: 13px; overflow-wrap: anywhere; }
 .hunt-others dt { color: var(--muted); }
+.hunt h4 { font: 700 13px/1.4 var(--plate); }
+.repair-ways { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; }
+.repair-ways .faint { margin-right: 4px; }
+.transplant form { display: grid; gap: 7px; }
+.transplant-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.transplant-row input[type="text"] { flex: 1 1 180px; min-width: 0; }
+.transplant-slide { display: flex; align-items: center; gap: 12px; }
+.transplant-slide b { flex: 0 0 104px; font-variant-numeric: tabular-nums; }
+.transplant-slide input { flex: 1; min-width: 0; accent-color: var(--off); }
+.transplant-said { min-height: 3em; white-space: pre-line; }
+.transplant .is-other { color: var(--off); }
+.transplant-list { list-style: none; padding: 6px 0 0; margin: 0; border-top: 1px solid var(--line); font-size: 13px; }
+.transplant-list button { display: grid; grid-template-columns: 104px 1fr; gap: 0 8px; width: 100%; text-align: left; padding: 3px 0; color: inherit; }
 .hunt .turn-buttons { margin-left: 0; align-items: center; gap: 8px; }
 /* what the model looked back at: painted on the words of the talk */
 .wordstrip { border-top: 1px solid var(--line); background: var(--panel); padding: 7px 20px 10px; font-size: 13px; max-height: 46%; overflow-y: auto; flex: none; }

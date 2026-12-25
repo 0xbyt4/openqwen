@@ -5,8 +5,10 @@ import { format, parse } from "./address.js";
 import { colour, fill, h, sharp } from "./dom.js";
 import { moment } from "./moment.js";
 
-/** What the sizes looked like on Qwen4 35B, three draws each. On other models the names are only names. */
-const LEVELS = [[0, "Sober"], [0.05, "Barely tipsy"], [0.1, "Tipsy"], [0.15, "Merry"], [0.2, "Drunk"], [0.25, "Very drunk"], [0.3, "Gone"]];
+/** What the sizes looked like on Qwen4 35B, five questions and six draws each: at 0.15 a letter is dropped now and then, at 0.2 whole sentences come from a
+ *  slipping mind, at 0.25 it mostly goes in circles. So the steps are fine between these. Other models take more or less, and get no names. */
+const LEVELS = [[0, "Sober"], [0.1, "A sip"], [0.15, "Nearly sober"], [0.175, "Tipsy"], [0.2, "Drunk"], [0.225, "Very drunk"], [0.25, "In circles"], [0.3, "Gone"]];
+const FIRST = 0.2; // what one press pours
 const TOP = LEVELS.at(-1)[0];
 
 export const nameOfNoise = (x) => LEVELS.findLast(([size]) => size <= x + 1e-9)[1];
@@ -36,19 +38,20 @@ export function drawGlass(pen, x, y, wide, high, share, ink) {
 }
 
 export class Glass {
-  /** hooks: off(), pour(old, next) puts one parsed address in the place of another */
+  /** hooks: off(), type() of the model, pour(old, next) puts one parsed address in the place of another */
   constructor(box, line, hooks) {
     Object.assign(this, { box, line, hooks });
     this.canvas = h("canvas", { "aria-hidden": "true" });
+    this.held = null;
     fill(box, this.canvas);
-    box.addEventListener("pointerdown", (e) => { if (e.button === 0) { box.setPointerCapture(e.pointerId); this.held = true; this.#to(e); } });
-    box.addEventListener("pointermove", (e) => this.held && this.#to(e));
-    for (const over of ["pointerup", "pointercancel"]) box.addEventListener(over, () => (this.held = false));
+    box.addEventListener("pointerdown", (e) => { if (e.button === 0) { box.setPointerCapture(e.pointerId); this.held = e.clientY; if (!this.size) this.#fill(FIRST); else this.#to(e); } });
+    box.addEventListener("pointermove", (e) => { if (this.held === null || (typeof this.held === "number" && Math.abs(e.clientY - this.held) < 5)) return; this.held = true; this.#to(e); });
+    for (const over of ["pointerup", "pointercancel"]) box.addEventListener(over, () => (this.held = null));
     box.addEventListener("keydown", (e) => {
       const at = LEVELS.findLastIndex(([size]) => size <= this.size + 1e-9), to = { ArrowUp: at + 1, ArrowRight: at + 1, ArrowDown: at - 1, ArrowLeft: at - 1, Home: 0, End: LEVELS.length - 1 }[e.key];
       if (to === undefined || e.metaKey || e.ctrlKey || e.altKey) return;
       e.preventDefault();
-      this.#fill(LEVELS[Math.max(0, Math.min(LEVELS.length - 1, to))][0]);
+      this.#fill(at === 0 && to === 1 ? FIRST : LEVELS[Math.max(0, Math.min(LEVELS.length - 1, to))][0]);
     });
     matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => this.draw());
   }
@@ -72,7 +75,7 @@ export class Glass {
     box.hidden = !there;
     this.line.hidden = !now;
     if (!there) return;
-    const name = nameOfNoise(size);
+    const known = /^(qwen4|stand-in)/.test(this.hooks.type()), name = known || !size ? nameOfNoise(size) : "Noise";
     box.setAttribute("aria-valuenow", String(Math.min(TOP, size)));
     box.setAttribute("aria-valuetext", now ? `${name}, noise ${size}` : name);
     box.title = now ? `${name}: noise ${size}` : "Pour it a drink: noise in every layer. Press or drag.";
@@ -81,7 +84,7 @@ export class Glass {
     if (said === this.said) return; // so that a box in which somebody types stays
     this.said = said;
     if (now) fill(this.line,
-      h("b", null, name), h("span", { title: `To what leaves each layer, noise is added that is ${size} times as large as it. That is not a share of drunkenness: at 0.3 most sentences of Qwen4 fell apart. The names come from Qwen4 35B, three draws each.` }, `noise ${size} × the state`),
+      h("b", null, name), h("span", { title: `To what leaves each layer, noise is added that is ${size} times as large as it. That is not a share of drunkenness. ${known ? "The names come from Qwen4 35B, six draws each: at 0.2 a slipping mind, at 0.25 mostly loops." : "The steps were made for Qwen4 35B. How much this model takes: “Each layer”, “how much noise it takes”."}` }, known ? `noise ${size} × the state` : `${size} × the state`),
       h("span.gap"),
       h("button.quiet.small", { type: "button", title: `Other noise of the same size (draw ${now.seed}). It says something else.`, onclick: () => this.hooks.pour(this.now, { ...this.now, seed: this.now.seed + 1 }) }, "Another glass"),
       h("button.quiet.small", { type: "button", onclick: () => this.hooks.pour(this.now, null) }, "Pour it out"),

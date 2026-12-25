@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { about, format, parse, problem, read, tidy } from "../../openqwen/web/address.js";
 import { covers, parseTime, timeText, timeWords } from "../../openqwen/web/time.js";
 import { map, pieces, wrap } from "../../openqwen/web/card.js";
+import { damageWords, merged, oneWord } from "../../openqwen/web/patch.js";
 import { around } from "../../openqwen/web/word.js";
 import { nameOfNoise } from "../../openqwen/web/glass.js";
 import { byLayer, stepWords, wordAt } from "../../openqwen/web/hunt.js";
@@ -371,5 +372,21 @@ test("a pressed word gives the times that begin, end or stand there", () => {
 });
 
 test("a glass has the name of the size at or below it", () => {
-  assert.deepEqual([0, 0.05, 0.12, 0.2, 0.6].map(nameOfNoise), ["Sober", "Barely tipsy", "Tipsy", "Drunk", "Gone"]);
+  assert.deepEqual([0, 0.05, 0.12, 0.2, 0.24, 0.6].map(nameOfNoise), ["Sober", "Sober", "A sip", "Drunk", "Very drunk", "Gone"]);
+});
+
+test("equal neighbours of a transplant are one row", () => {
+  const places = ["a", "a", "b", "a"].map((text, i) => ({ layer: i + 1, text, says: "other" }));
+  assert.deepEqual(merged(places).map((r) => [r.from, r.to, r.text]), [[1, 2, "a"], [3, 3, "b"], [4, 4, "a"]]);
+});
+
+test("the one word in which two questions differ", () => {
+  assert.deepEqual(oneWord("What is the capital of France?", "What is the capital of Japan?"), { from: "France", to: "Japan" });
+  for (const other of ["What is the capital of France?", "What was the capital of Japan?", "Capital of Japan?", "What is the capital of France!"]) assert.equal(oneWord("What is the capital of France?", other), null, other);
+});
+
+test("the damage in words says only what was found", () => {
+  assert.equal(damageWords({ whole_from: null, too_late_from: null }), "No single layer gives the whole answer back.");
+  assert.match(damageWords({ whole_from: 12, too_late_from: 23 }), /done in layer 12.*From layer 23 on it is too late/);
+  assert.doesNotMatch(damageWords({ whole_from: 12, too_late_from: null }), /too late/);
 });

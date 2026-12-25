@@ -11,6 +11,7 @@ import { Menu } from "./menu.js";
 import { moment } from "./moment.js";
 import { inWords, OffSet, sum } from "./off.js";
 import { PushBox } from "./push.js";
+import { Patches } from "./patch.js";
 import { met, STARTERS, surprise, TRIES } from "./play.js";
 import { Sheet } from "./sheet.js";
 import { Shelf } from "./shelf.js";
@@ -71,7 +72,7 @@ const swap = (old, next) => change((off) => {
   if (altered(next) && !next.when && next.kind !== "route") off.free(plain(next));
   off.set(next, true);
 });
-const glass = new Glass($("glass"), $("glass-line"), { off: () => S.off, pour: swap });
+const glass = new Glass($("glass"), $("glass-line"), { off: () => S.off, type: () => S.tree.model.type, pour: swap });
 const menu = new Menu({ isIn: (part) => S.off.has(part), put: swap, go: (part) => go(part), said: (part) => { $("address").value = format(part); checkAddress(); tell(part); } });
 const strip = new WordStrip($("word"), {
   open: (tab, { turn, side, i, word }) => (tab === "gaze" ? (($("gaze").hidden = false), gaze.open(turn, side, i)) : (($("forget").hidden = false), hunts.offer(turn, side, word, S.views.get(turn)))),
@@ -79,6 +80,19 @@ const strip = new WordStrip($("word"), {
   shut: () => finishMargin(), layers: () => S.tree.layers.length,
   set: () => ({ off: S.off.list(), push: S.push, sum: sum(S.off, S.push.length) }),
   again: (turn, off, push, words) => replay({ ...turn, off, push, before: before(turn) }, words),
+});
+
+const patches = new Patches({
+  view: (turn) => S.views.get(turn), save: () => saveChat(), count: () => S.tree?.layers.length, row: (n) => sheet.marginRows && sheet.marginRow(n),
+  ready: (turn) => {
+    const no = S.busy ? "The model is still answering." : S.state !== "ready" ? "Open the model first." : turn.folder && turn.folder !== S.model.folder ? `This answer came from ${turn.model}. Open it first.` : "";
+    if (no) toast(no);
+    return !no;
+  },
+  margin: (title, rows, press) => { finishMargin(); if (title) { sheet.margin({ title, close: () => { S.busy?.stop(); finishMargin(); }, rows }); S.marginPress = press; } },
+  events: (path, body, each) => work(async (signal) => {
+    for await (const e of events({ ...body, folder: S.model.folder }, signal, path)) { if (e.event === "error") throw new Error(e.text); each(e); }
+  }),
 });
 
 const experts = new Experts($("experts-box"), {
@@ -512,10 +526,11 @@ function follow() {
 }
 
 function show(turn) {
-  const view = new TurnView(turn, { word: look, hint, again: (t) => ask(t.question), keep: (t) => (S.tree ? shelf.keep(t) : toast("Open the model first.")), pull: (t) => replace(t.off, "It is changed in the same way again.", t.push) });
+  const view = new TurnView(turn, { word: look, hint, again: (t) => ask(t.question), keep: (t) => (S.tree ? shelf.keep(t) : toast("Open the model first.")), pull: (t) => replace(t.off, "It is changed in the same way again.", t.push), repair: (t) => patches.repair(t), transplant: (t) => patches.offer(t) });
   S.views.set(turn, view);
   $("turns").append(view.el);
   for (const found of turn.hunts ?? []) hunts.show(turn, view, found);
+  for (const found of turn.transplants ?? []) patches.show(turn, found);
   return view;
 }
 
@@ -536,9 +551,11 @@ function drawTalk() {
 }
 
 /** One press on the first page: the change is set up, and the question asked. */
-function begin(t) {
+async function begin(t) {
   replace(t.off(S.tree.layers.length), `${t.title}.`);
-  ask(t.ask, undefined, { settings: t.set, before: [] });
+  await ask(t.ask, undefined, { settings: t.set, before: [] });
+  const turn = S.turns.at(-1);
+  if (t.into && turn?.normal?.end && !turn.error && !S.busy) patches.offer(turn, t.into);
 }
 
 /** The bar above the box: the dare that is on, and the offer to ask the same again when the model has changed since. */
