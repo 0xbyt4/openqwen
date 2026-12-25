@@ -90,6 +90,8 @@ class WordsTap(Tap):
 
 class LayerTap(Tap):
     def around(self, inner, x, *args, **kwargs):
+        if self.n <= self.points.skipped:
+            return x
         x = self.at("in", x)
         return self.at("out", inner(x, *args, **kwargs), before=x)
 
@@ -309,6 +311,7 @@ class Points:
         self.norms = {}  # layer number (None: after the last layer) -> the names of its norms
         self.seen = {}
         self.listeners = {}
+        self.skipped = 0  # so many layers do nothing where somebody listens, because what enters the next one is known (talk.py)
         self._tapped = []
         self._spots = {}  # point -> [(module, make its tap)]
         self._add("words", (language_model, partial(WordsTap, self, None)))
