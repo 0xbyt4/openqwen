@@ -10,8 +10,8 @@ the shared expert its row of neurons, for a neuron its own value, for `L12.E3.ro
 each of its members by itself, as everywhere.
 
 **Four streams.** Qwen4 carries four streams, each with a size of its own. Every stream gets a draw of its own, times its own size. Measured on
-Qwen4: the streams point different ways (a cosine near 0.26 in layers 4 to 34), and noise of 0.5 on each is still 0.41 to 0.61 of
-what the model's last mixer makes of them. One draw for all four would come out there as 0.64 to 0.82, because it adds up where the streams do not.
+Qwen4: the streams point different ways (a cosine of 0.18 to 0.32 in layers 4 to 37), and noise of 0.5 on each comes out behind the model's last
+mixer as 0.45 to 0.60 up to layer 28. One draw for all four comes out as 0.69 to 0.81, because it adds up where the streams do not.
 
 **Seed.** A number is drawn from the seed, the part and the word's place in the text, and from nothing else. So the blocks in which a prompt is
 read, a later look at the same words, and other switches change nothing in the draw. Two noises on one part with one seed are one noise.

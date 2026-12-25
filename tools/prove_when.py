@@ -10,7 +10,7 @@ import time
 
 import mlx.core as mx
 
-from openqwen import run, sober
+from openqwen import run, sober, talk
 from openqwen.points import Points
 from openqwen.switches import Switches
 from openqwen.when import Clock
@@ -21,15 +21,16 @@ COUNT, FROM = 16, 6  # words of an answer; the switch works from this word on
 
 
 class ProofOfTime(Proof):
-    def answer(self, off, block=run.BLOCK, count=COUNT):
+    def answer(self, off, block=talk.BLOCK, count=COUNT):
         """The answer's chances, word by word, from the program's own way."""
-        kept, run.BLOCK = run.BLOCK, block
+        kept, talk.BLOCK = talk.BLOCK, block
+        self.lab.talk.clear()  # what is proven here is computed here
         try:
             answer = run.Answer(self.lab, QUESTION, off, {"max_tokens": count})
             chances = [answer.chances for e in answer.events(None) if e["event"] == "token"]
         finally:
-            run.BLOCK = kept
-        return mx.stack(chances), answer.prompt
+            talk.BLOCK = kept
+        return mx.stack(chances), answer.words.ids
 
     def by_hand(self, prompt, count, changes, step, cut=None):
         """The library alone. Before word `step` (from 0) the weights are changed, and the cache stays."""
